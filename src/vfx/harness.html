@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>一笔成技 · Pixel engine</title>
+<style>
+  :root { color-scheme: dark; font-family: "IBM Plex Mono", ui-monospace, monospace; color: #d9e6ef; background: #11151d }
+  * { box-sizing: border-box }
+  body { margin: 0; padding: clamp(16px, 4vw, 56px) }
+  main { width: 100%; max-width: 1078px; margin: auto }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #323b49 }
+  h1 { font: 500 clamp(24px, 3vw, 39px)/1.2 "Instrument Sans", system-ui, sans-serif; letter-spacing: -.04em; margin: 0 0 20px }
+  header small, figcaption small, output { color: #9aabbc; font-size: 12px }
+  .frames { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin: 28px 0 }
+  figure { margin: 0; min-width: 0 }
+  canvas { display: block; width: min(256px, 100%); height: auto; background: #090d16; image-rendering: pixelated }
+  figcaption { display: grid; gap: 5px; margin-top: 13px; font: 500 17px/1.3 "Instrument Sans", system-ui, sans-serif }
+  figcaption small { font-weight: 400 }
+  .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 17px; border-top: 1px solid #323b49 }
+  button { border: 1px solid #3b4756; color: inherit; background: #1b232e; border-radius: 4px; padding: 7px 13px; cursor: pointer; font: inherit; font-size: 12px }
+  button:hover { background: #273342 }
+  #play { min-width: 6em }
+  input { accent-color: #78dbe6; flex: 1; min-width: 90px }
+  output { min-width: 6ch; text-align: right }
+  @media (min-width: 1680px) { main { max-width: 1590px } canvas { width: 384px } }
+  @media (max-width: 1020px) { main { max-width: 530px } .frames { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+  @media (max-width: 510px) { .frames { gap: 16px 8px } header { flex-wrap: wrap; gap: 0 } header small { margin-bottom: 10px } }
+</style>
+<main>
+  <header><h1>一笔成技</h1><small>128 × 128 px</small></header>
+  <div class="frames">
+    <figure><canvas width="128" height="128" aria-label="Crescent preset"></canvas><figcaption>月牙斩<small>v1 preset</small></figcaption></figure>
+    <figure><canvas width="128" height="128" aria-label="Player stroke"></canvas><figcaption>玩家笔迹<small>Default pen</small></figcaption></figure>
+    <figure><canvas width="128" height="128" aria-label="Frostfire"></canvas><figcaption>霜焰<small>Ice blue + tangerine · rising embers</small></figcaption></figure>
+    <figure><canvas width="128" height="128" aria-label="Composed traits"></canvas><figcaption>四种特性<small>残影 · 撕裂 · 闪帧 · 星芒</small></figcaption></figure>
+  </div>
+  <div class="controls">
+    <button id="play" type="button">Pause</button>
+    <input type="range" min="0" max="1079" value="0" aria-label="Cycle time in milliseconds">
+    <output></output>
+    <button data-time="253">Crest</button><button data-time="433">Impact</button>
+  </div>
+</main>
+<script type="module">
+  import { BODY, CYCLE_MS, createStrokeBody, renderPreview } from './index.js';
+  // One continuous S-shaped pen gesture; the three right panels share the same geometry.
+  const points = Array.from({length: 110}, (_,i) => {
+    const u = i/109;
+    return { x: 24 + 80*u + 27*Math.sin(2*Math.PI*u), y: 107-85*u, t: i*4.5 };
+  });
+  const body = createStrokeBody(points, { seed: 27 });
+  const element = { colors: ['#368eff','#ffaf65'], behavior: 'ember', amount: 0.76 };
+  const traits = [
+    { id: 'afterimage', element: 'ice', params: { count: 2, spread: 0.7 } },
+    { id: 'glitch-tear', params: { strength: 0.4 } },
+    { id: 'impact-frame', params: { timing: 396 } },
+    { id: 'cross-flare', params: { count: 3 } }
+  ];
+  const variants = [{ body: BODY }, { body }, { body, element }, { body, traits }];
+  const contexts = Array.from(document.querySelectorAll('canvas'), c => c.getContext('2d'));
+  const slider = document.querySelector('input');
+  const output = document.querySelector('output');
+  const play = document.querySelector('#play');
+  const fixed = new URLSearchParams(location.search).get('t');
+  let playing = fixed === null;
+  let ms = fixed === null ? 0 : Math.max(0, Math.min(1079, Number(fixed) || 0));
+  let origin = performance.now() - ms;
+  function paint() {
+    contexts.forEach((ctx, i) => renderPreview(ctx, { timeMs: ms, ...variants[i] }));
+    slider.value = Math.floor(ms);
+    output.value = Math.floor(ms) + ' ms';
+    play.textContent = playing ? 'Pause' : 'Play';
+  }
+  function seek(time) {
+    playing = false;
+    ms = time;
+    paint();
+  }
+  play.onclick = () => {
+    playing = !playing;
+    origin = performance.now() - ms;
+    paint();
+  };
+  slider.oninput = () => seek(Number(slider.value));
+  for (const button of document.querySelectorAll('[data-time]'))
+    button.onclick = () => seek(Number(button.dataset.time));
+  function tick(now) {
+    if (playing) {
+      ms = (now-origin+CYCLE_MS) % CYCLE_MS;
+      paint();
+    }
+    requestAnimationFrame(tick);
+  }
+  paint();
+  requestAnimationFrame(tick);
+</script>
+</html>

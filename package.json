@@ -1,0 +1,16 @@
+{
+  "name": "yibichengji",
+  "version": "0.2.0-alpha",
+  "private": true,
+  "description": "一笔成技 · 画一笔、炼成元素、旋钮调招的像素技能特效工具（原创）。v1 冻结版见 skill-fx-v1.html",
+  "type": "module",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "pack": "node scripts/pack.mjs",
+    "smoke": "node scripts/pack.mjs && node scripts/smoke-alpha.mjs",
+    "smoke:v1": "node scripts/smoke-v1.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

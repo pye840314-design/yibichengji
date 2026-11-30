@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>一笔成技 · 画一笔，成一技</title>
+  <meta name="description" content="一笔成技：在 128×128 像素画板上划一笔即成招式，炼成元素、旋钮调特性、分享给好友。原创作品。" />
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i class="bg-a"></i><i class="bg-b"></i><i class="bg-grain"></i></div>
+
+  <header class="topbar">
+    <div class="brand" aria-label="一笔成技">
+      <span class="seal" aria-hidden="true"><i>一</i><i>笔</i><i>成</i><i>技</i></span>
+      <span class="brand-text"><b>一笔成技</b><small>像素技能工坊 · alpha</small></span>
+    </div>
+    <div class="hero">
+      <div class="step" id="step" data-testid="step-badge">第一步 · 画一笔</div>
+      <h1 class="hero-title" id="hero-title" data-testid="skill-title">画一笔，成一技</h1>
+      <p class="hero-sub" id="hero-sub">在画板上按住划一笔 —— 笔势即招式，笔速即声音</p>
+    </div>
+    <div class="top-actions">
+      <button class="pill-btn" id="btn-collection" data-testid="btn-collection" type="button">📚 收藏夹 <b id="col-count">0</b></button>
+      <button class="pill-btn" id="btn-share" data-testid="btn-share" type="button">🔗 分享 / 导入</button>
+    </div>
+  </header>
+
+  <main class="graph" id="graph" data-testid="graph" data-state="blank">
+    <section class="col col-elements" aria-label="元素层">
+      <div class="layer-tag"><b>1</b> 元素层 · 炼成 <span class="dex" id="dex" data-testid="dex">图鉴 0/11</span></div>
+      <div class="col-scroll" id="elements-list"></div>
+      <button class="node-add" id="btn-custom-element" data-testid="btn-custom-element" type="button">＋ 自建元素<small>双色 + 粒子行为</small></button>
+      <p class="col-hint">拖到另一元素上 = <b>炼成</b><br />拖到预览上 = <b>试色</b> · 拖到特性 = <b>注入</b></p>
+    </section>
+
+    <section class="col col-traits" aria-label="特性层">
+      <div class="layer-tag"><b>2</b> 特性层 · 旋钮</div>
+      <div class="col-scroll" id="traits-list"></div>
+    </section>
+
+    <section class="col col-body" aria-label="主体">
+      <div class="layer-tag"><b>3</b> 主体 · 画板</div>
+      <article class="body-card" id="body-card" data-testid="node-body">
+        <div class="port port-in body-port" data-dir="in" title="把特性或元素拖到这里"></div>
+        <header class="card-head">
+          <input class="skill-name no-drag" id="skill-name" data-testid="skill-name" maxlength="24" placeholder="画一笔后自动命名" aria-label="招式名" />
+          <button class="icon-btn" id="btn-autoname" data-testid="btn-autoname" type="button" title="恢复自动命名" hidden>↺</button>
+          <span class="card-meta">128×128</span>
+        </header>
+        <div class="preview-wrap" id="pad" data-testid="pad">
+          <canvas class="preview" id="preview" data-testid="preview" aria-label="128×128 像素画板与预览"></canvas>
+          <canvas class="ink" id="ink" aria-hidden="true"></canvas>
+          <div class="pad-hint" id="pad-hint" data-testid="pad-hint">
+            <span class="brush" aria-hidden="true"></span>
+            <b>画一笔</b>
+            <small>按住拖动 · 笔势即招式 · 笔速即声音</small>
+          </div>
+          <div class="badge" id="badge" data-testid="badge-live">画板 · 128×128</div>
+          <div class="drop-hint">松手 · 试色 / 接入</div>
+        </div>
+        <div class="toolbar">
+          <button class="tool" id="btn-undo" data-testid="btn-undo" type="button" disabled>↶ 上一笔</button>
+          <button class="tool" id="btn-preset" data-testid="btn-preset-crescent" type="button">🌙 月牙斩</button>
+          <button class="tool" id="btn-mutate" data-testid="btn-mutate" type="button" disabled>🎲 变异</button>
+          <button class="tool tool-hot" id="btn-save" data-testid="btn-save" type="button" disabled>⭐ 收藏</button>
+        </div>
+        <section class="wave">
+          <div class="wave-head">
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="wave-status" id="wave-status">待命 · 画一笔即出招</span>
+            <span class="lock-tag">🔒 主体干声锁定</span>
+            <span class="ms-pill" id="ms-readout" data-testid="ms-readout">⚡ --</span>
+          </div>
+          <div class="wave-row">
+            <button class="btn-play" id="btn-play" data-testid="btn-play" type="button" aria-label="重放" disabled>▶</button>
+            <canvas class="waveform" id="waveform" data-testid="waveform" aria-label="主体干声波形"></canvas>
+          </div>
+          <p class="stroke-info" id="stroke-info" data-testid="stroke-info">还没有笔迹</p>
+        </section>
+        <footer class="chips" id="chips" aria-label="招式链"></footer>
+      </article>
+    </section>
+
+    <!-- 自建元素 editor (docks over the left columns so the preview stays visible) -->
+    <section class="panel no-drag" id="panel-custom" data-testid="panel-custom" hidden>
+      <header class="panel-head"><b>＋ 自建元素</b><button class="icon-btn" id="custom-close" type="button" aria-label="关闭">✕</button></header>
+      <p class="panel-tip">边调边看：右侧预览实时试色</p>
+      <label class="field"><span>名字</span><input id="custom-name" data-testid="custom-name" maxlength="6" placeholder="例如 赤岚" /></label>
+      <div class="field colors">
+        <label><span>暗部色</span><input type="color" id="custom-c0" data-testid="custom-c0" value="#3a1c8a" /></label>
+        <label><span>亮部色</span><input type="color" id="custom-c1" data-testid="custom-c1" value="#ff7ad9" /></label>
+        <span class="custom-swatch" id="custom-swatch"></span>
+      </div>
+      <div class="field">
+        <span>粒子行为</span>
+        <div class="seg" id="custom-behavior" role="radiogroup"></div>
+      </div>
+      <label class="field">
+        <span id="custom-amount-label">行为强度</span>
+        <input type="range" id="custom-amount" data-testid="custom-amount" min="0" max="1" step="0.01" value="0.5" />
+        <span class="range-ends"><i id="custom-lo">弱</i><i id="custom-hi">强</i></span>
+      </label>
+      <button class="btn-primary" id="custom-create" data-testid="custom-create" type="button">炼成这个元素</button>
+    </section>
+  </main>
+
+  <aside class="drawer" id="drawer" data-testid="drawer" hidden>
+    <header class="panel-head"><b>📚 收藏夹</b><button class="icon-btn" id="drawer-close" type="button" aria-label="关闭">✕</button></header>
+    <p class="panel-tip">保存在本机浏览器（localStorage）</p>
+    <div class="drawer-list" id="drawer-list"></div>
+  </aside>
+
+  <div class="modal" id="share-modal" data-testid="share-modal" hidden>
+    <div class="modal-card">
+      <header class="panel-head"><b>🔗 分享 / 导入</b><button class="icon-btn" id="share-close" type="button" aria-label="关闭">✕</button></header>
+      <p class="panel-tip">分享码包含定稿笔迹、干声种子与参数版本、元素与旋钮——好友粘贴即可还原同一招（码不一定短）。</p>
+      <textarea id="share-code" data-testid="share-code" readonly rows="4"></textarea>
+      <div class="row">
+        <button class="btn-primary" id="share-copy" type="button">复制分享码</button>
+        <button class="pill-btn" id="share-link" type="button">复制链接</button>
+      </div>
+      <hr />
+      <textarea id="share-input" data-testid="share-input" rows="3" placeholder="粘贴好友的分享码或链接…"></textarea>
+      <div class="row"><button class="btn-primary" id="share-import" data-testid="share-import" type="button">导入并还原</button></div>
+    </div>
+  </div>
+
+  <div class="audio-hint" id="audio-hint">🔈 轻触任意处解锁音频</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

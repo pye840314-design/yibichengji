@@ -1,0 +1,19 @@
+# dependencies / tool caches
+node_modules/
+.cache/
+.playwright/
+
+# generated logs and test output
+logs/
+*.log
+screenshots-v1/_demo-frames/
+screenshots-v1/demo-raw.webm
+
+# private workspace material — must never be published
+briefs/
+ref/
+scripts/run-*.sh
+*.frozen
+
+# OS cruft
+.DS_Store

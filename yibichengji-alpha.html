@@ -1,0 +1,4012 @@
+<!doctype html>
+<!-- 一笔成技 alpha · packed 2026-11-29T20:11:19.206Z · original work · modules: vfx/stroke.js, vfx/elements.js, vfx/index.js, dsp.js, audio.js, graph.js, preview.js, stroke.js, catalog.js, share.js, app.js -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>一笔成技 · 画一笔，成一技</title>
+  <meta name="description" content="一笔成技：在 128×128 像素画板上划一笔即成招式，炼成元素、旋钮调特性、分享给好友。原创作品。" />
+  <link rel="icon" href="data:," />
+  <style>
+/* 一笔成技 alpha — 墨 (ink) + 朱砂 (vermilion seal) + pixel light */
+
+:root {
+  --accent: #ff5a43;
+  --seal: #e8412f;
+  --ink0: #08070b;
+  --ink1: #110f16;
+  --card: #17141e;
+  --card-2: #1d1926;
+  --line: rgba(255, 240, 220, 0.09);
+  --text: #f1ece2;
+  --muted: #9a92a6;
+  --dim: #5f586b;
+  --radius: 14px;
+
+  --el-w: 214px;
+  --tr-w: 280px;
+  --gap: 78px;
+  --pv: clamp(240px, min(100vh - 380px, 32vw), 440px);
+
+  color-scheme: dark;
+  font-family: 'Source Han Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: var(--ink0); color: var(--text); }
+body {
+  min-height: 100vh;
+  overflow-x: hidden;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 14px 20px 26px;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; }
+
+/* ----------------------------------------------------------- background */
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(110% 80% at 50% -10%, #1a1420 0%, var(--ink0) 60%); }
+.bg i { position: absolute; display: block; }
+.bg-a {
+  width: 60vw; height: 60vw; right: -6vw; top: 12vh;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 20%, transparent) 0%, transparent 62%);
+  filter: blur(40px); transition: background 0.8s;
+}
+.bg-b { width: 46vw; height: 46vw; left: -14vw; bottom: -18vw; background: radial-gradient(circle, rgba(232, 65, 47, 0.12), transparent 62%); filter: blur(40px); }
+.bg-grain {
+  inset: 0; opacity: 0.5;
+  background-image: radial-gradient(rgba(255, 240, 220, 0.05) 1px, transparent 1px);
+  background-size: 6px 6px;
+  mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 80%);
+}
+
+/* --------------------------------------------------------------- topbar */
+.topbar {
+  width: min(1480px, 100%);
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px;
+  margin-bottom: 12px;
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.seal {
+  display: grid; grid-template-columns: 1fr 1fr; width: 46px; height: 46px; padding: 3px;
+  background: var(--seal); border-radius: 6px; transform: rotate(-4deg);
+  box-shadow: 0 0 0 2px rgba(232, 65, 47, 0.25), 0 6px 18px rgba(232, 65, 47, 0.35);
+  font-family: 'Noto Serif CJK SC', 'Source Han Serif SC', serif; font-weight: 900; color: #fff3e6;
+}
+.seal i { font-style: normal; font-size: 16px; line-height: 20px; text-align: center; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-text b { font-family: 'Noto Serif CJK SC', serif; font-size: 20px; letter-spacing: 0.12em; }
+.brand-text small { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; }
+.hero { text-align: center; min-width: 0; }
+.step {
+  display: inline-block; padding: 3px 12px; border-radius: 4px;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.1em;
+  color: #fff3e6; background: color-mix(in srgb, var(--seal) 75%, black);
+}
+.hero-title {
+  margin: 6px 0 2px; max-width: 46vw;
+  font-family: 'Noto Serif CJK SC', 'Source Han Serif SC', serif; font-weight: 900;
+  font-size: clamp(22px, 2.3vw, 34px); letter-spacing: 0.06em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.hero-sub { margin: 0; font-size: 12.5px; color: #bdb4c8; }
+.top-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.pill-btn {
+  min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 700;
+}
+.pill-btn:hover { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.pill-btn b { color: var(--accent); }
+
+/* ---------------------------------------------------------------- graph */
+.graph {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--el-w) var(--tr-w) calc(var(--pv) + 30px);
+  column-gap: var(--gap);
+  align-items: start;
+  touch-action: none;
+}
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1; }
+.wire { --wc: var(--accent); }
+.wire path { fill: none; }
+.wire-glow { stroke: var(--wc); stroke-width: 9; opacity: 0.22; filter: blur(4px); }
+.wire-core { stroke: var(--wc); stroke-width: 3; stroke-linecap: round; }
+.wire-flow { stroke: #fff6ea; stroke-width: 2; stroke-linecap: round; opacity: 0.8; stroke-dasharray: 2 20; animation: flow 0.9s linear infinite; }
+.wire-hit { stroke: transparent; stroke-width: 22; pointer-events: stroke; cursor: pointer; }
+.wire:hover .wire-core { stroke-width: 4.5; }
+.wire.is-tint .wire-core { stroke-dasharray: 10 7; }
+.wire.is-tint .wire-glow { opacity: 0.14; }
+.wire-drag { --wc: var(--accent); fill: none; stroke: var(--wc); stroke-width: 3; stroke-dasharray: 8 6; stroke-linecap: round; animation: flow 0.6s linear infinite reverse; }
+@keyframes flow { to { stroke-dashoffset: -22; } }
+
+.col { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.col-scroll {
+  display: flex; flex-direction: column; gap: 9px;
+  max-height: calc(var(--pv) + 190px); overflow-y: auto; overflow-x: visible;
+  padding: 4px 14px 4px 12px; margin: 0 -14px 0 -12px;
+  scrollbar-width: thin; scrollbar-color: #3a3346 transparent;
+}
+.col-traits .col-scroll { max-height: calc(var(--pv) + 250px); }
+.layer-tag {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 10px 4px 5px; border-radius: 6px;
+  font-size: 12px; font-weight: 800; color: #d9d0e4; letter-spacing: 0.04em; white-space: nowrap;
+  background: var(--card); border: 1px solid var(--line);
+}
+.layer-tag b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 11px; color: #fff3e6; background: var(--seal); }
+.dex { margin-left: 4px; padding: 1px 7px; border-radius: 4px; font-size: 11px; color: #ffcf9a; background: rgba(255, 150, 60, 0.12); }
+.col-hint { margin: 2px 0 0; font-size: 11px; line-height: 1.7; color: var(--dim); }
+.col-hint b { color: var(--muted); }
+
+/* ---------------------------------------------------------------- nodes */
+.node {
+  --c: var(--accent);
+  position: relative;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--card-2), var(--card));
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  cursor: grab; touch-action: none;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+.node:hover { border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+.node.is-linked, .node.has-input { border-color: color-mix(in srgb, var(--c) 70%, transparent); box-shadow: 0 0 20px color-mix(in srgb, var(--c) 22%, transparent); }
+.node.is-source, .node.is-armed { transform: scale(1.03); border-color: var(--c); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 45%, transparent); }
+.node.is-armed::after {
+  content: '已选中 · 轻触目标'; position: absolute; left: 50%; top: -10px; transform: translateX(-50%);
+  padding: 1px 8px; border-radius: 4px; font-size: 10px; white-space: nowrap; color: #120e16; background: var(--c);
+}
+.node.drop-ok { outline: 1.5px dashed color-mix(in srgb, var(--c) 70%, white); outline-offset: 3px; }
+.node.drop-hover { transform: scale(1.04); box-shadow: 0 0 32px color-mix(in srgb, var(--c) 60%, transparent); }
+.pop-in { animation: popIn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes popIn { from { opacity: 0; transform: translateY(10px) scale(0.92); } to { opacity: 1; transform: none; } }
+.pulse { animation: nodePulse 0.6s ease-out; }
+@keyframes nodePulse { 30% { box-shadow: 0 0 44px color-mix(in srgb, var(--c, var(--accent)) 70%, transparent); transform: scale(1.04); } }
+
+/* element cards: compact, two-colour swatch */
+.node-element { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 26px 7px 8px; }
+.swatch {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; font-size: 17px;
+  background: linear-gradient(135deg, var(--c1) 0 50%, var(--c2) 50% 100%);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25), 0 0 12px color-mix(in srgb, var(--c2) 35%, transparent);
+  image-rendering: pixelated;
+}
+.el-main { display: flex; flex-direction: column; min-width: 0; }
+.node-element .node-name { font-size: 15px; font-weight: 900; color: var(--c2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.el-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.el-del { position: absolute; top: 2px; right: 16px; width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: pointer; }
+.el-del:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.origin-fusion { background: linear-gradient(100deg, color-mix(in srgb, var(--c1) 16%, var(--card-2)), var(--card)); }
+.origin-custom, .origin-mutant { border-style: dashed; }
+
+.node-add {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  min-height: 48px; padding: 7px 12px; border-radius: var(--radius); cursor: pointer;
+  background: transparent; border: 1.5px dashed rgba(255, 220, 190, 0.25); color: #ffd9b8; font-weight: 800; font-size: 14px;
+}
+.node-add small { font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.node-add:hover { border-color: var(--accent); }
+
+/* trait cards: knobs */
+.node-trait { padding: 9px 14px 10px 16px; }
+.node-head { display: flex; align-items: center; gap: 6px; }
+.node-icon { font-size: 14px; }
+.node-trait .node-name { font-size: 15px; font-weight: 900; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.node-en { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 0.03em; margin-left: auto; white-space: nowrap; }
+.mini-btn { flex: none; min-width: 34px; height: 24px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); font-size: 11px; cursor: pointer; }
+.mini-btn:hover { border-color: var(--c); }
+.el-slot { margin: 5px 0 2px; font-size: 10.5px; color: var(--dim); }
+.node-trait.has-input .el-slot { color: #ffcf9a; }
+.knobs { display: flex; flex-direction: column; gap: 3px; }
+.knob { display: grid; grid-template-columns: 56px 1fr 34px; align-items: center; gap: 8px; font-size: 11px; color: #cfc6da; cursor: default; }
+.knob output { text-align: right; font-variant-numeric: tabular-nums; color: var(--c); font-weight: 800; }
+input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; background: transparent; cursor: pointer; touch-action: pan-y; }
+input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 2px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--c, var(--accent)) 55%, #2a2433) 0 4px, transparent 4px 6px); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 3px; background: #fff3e6; box-shadow: 0 0 0 3px var(--c, var(--accent)); }
+.save-row { display: flex; gap: 6px; margin-top: 6px; }
+.save-row input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--ink1); color: var(--text); font: inherit; font-size: 12px; }
+.save-row button { height: 30px; padding: 0 10px; border-radius: 6px; border: 0; background: var(--c); color: #120e16; font-weight: 800; cursor: pointer; }
+.is-custom { border-style: dashed; }
+
+/* ports */
+.port {
+  position: absolute; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%;
+  background: var(--ink0); border: 2.5px solid var(--c, var(--accent)); z-index: 3; cursor: crosshair; touch-action: none;
+}
+.port::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
+.port::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--c, var(--accent)); opacity: 0; transition: opacity 0.2s; }
+.port.is-connected::after, .port:hover::after { opacity: 1; }
+.port-out { right: -9px; }
+.port-in { left: -9px; }
+.port.diamond { border-radius: 3px; transform: rotate(45deg); border-color: rgba(255, 190, 140, 0.45); }
+.port.diamond::before, .port.diamond::after { border-radius: 2px; }
+.node-trait.has-input .port.diamond { border-color: #ffb46a; }
+.node-trait.has-input .port.diamond::after { background: #ffb46a; opacity: 1; }
+
+/* ------------------------------------------------------------ body card */
+.body-card {
+  --c: var(--accent);
+  position: relative; z-index: 2;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #1b1723, #110e16);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 18px 50px rgba(0, 0, 0, 0.5), 0 0 40px color-mix(in srgb, var(--accent) 18%, transparent);
+  transition: border-color 0.5s, box-shadow 0.5s;
+}
+.body-card.drop-ok { outline: 1.5px dashed color-mix(in srgb, var(--accent) 70%, white); outline-offset: 5px; }
+.body-card.drop-hover { box-shadow: 0 0 60px color-mix(in srgb, var(--accent) 50%, transparent); }
+.body-card.drop-ok .drop-hint, .body-card.drop-hover .drop-hint { opacity: 1; }
+.body-port { width: 22px; height: 22px; margin-top: -11px; left: -12px; top: calc(50px + var(--pv) / 2); }
+.body-port::before { inset: -18px; }
+.card-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 8px; }
+.skill-name {
+  flex: 1; min-width: 0; height: 34px; padding: 0 8px; margin-left: -8px;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text);
+  font-family: 'Noto Serif CJK SC', serif; font-size: 18px; font-weight: 900; letter-spacing: 0.05em;
+  user-select: text;
+}
+.skill-name:hover, .skill-name:focus { border-color: var(--line); background: var(--ink1); outline: none; }
+.icon-btn { flex: none; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+.card-meta { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted); }
+
+.preview-wrap {
+  position: relative; margin: 0 auto; width: var(--pv); height: var(--pv);
+  border-radius: 10px; overflow: hidden; cursor: crosshair; touch-action: none;
+  background:
+    radial-gradient(rgba(255, 240, 220, 0.07) 1px, transparent 1.2px) 0 0 / calc(var(--pv) / 16) calc(var(--pv) / 16),
+    #07060a;
+  border: 1px solid rgba(255, 240, 220, 0.08);
+}
+.preview, .ink { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+.graph[data-state='blank'] .preview { opacity: 0; }
+.ink { pointer-events: none; }
+.pad-hint {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  pointer-events: none; color: #e9dfd2;
+}
+.pad-hint b { font-family: 'Noto Serif CJK SC', serif; font-size: clamp(34px, calc(var(--pv) / 7), 58px); letter-spacing: 0.2em; color: #fff3e6; text-shadow: 0 0 30px rgba(232, 65, 47, 0.6); }
+.pad-hint small { font-size: 12px; color: var(--muted); }
+.brush {
+  width: 46%; height: 10px; border-radius: 6px;
+  background: linear-gradient(90deg, transparent, var(--seal) 20%, #ffd0b0 60%, transparent);
+  transform: rotate(-12deg); animation: brush 2.2s ease-in-out infinite; opacity: 0.85;
+}
+@keyframes brush { 0% { clip-path: inset(0 100% 0 0); } 55%, 100% { clip-path: inset(0 0 0 0); } }
+.preview-wrap.is-drawing .pad-hint { opacity: 0; }
+.preview-wrap.flash::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 80%, white); animation: fadeOut 0.5s ease-out forwards; }
+@keyframes fadeOut { to { opacity: 0; } }
+.badge {
+  position: absolute; top: 8px; right: 8px; padding: 3px 9px; border-radius: 6px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.05em; color: var(--accent);
+  background: rgba(8, 7, 11, 0.82); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); pointer-events: none;
+}
+.badge.is-live::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 1px; background: currentColor; vertical-align: 1px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+.drop-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 4px 12px; border-radius: 6px; font-size: 14px; color: #fff; background: color-mix(in srgb, var(--accent) 45%, rgba(0, 0, 0, 0.6)); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+
+.toolbar { display: flex; gap: 6px; padding: 8px 14px 0; }
+.tool { flex: 1; min-height: 36px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tool:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.tool:disabled { opacity: 0.38; cursor: default; }
+.tool-hot:not(:disabled) { background: color-mix(in srgb, var(--seal) 24%, var(--card)); border-color: color-mix(in srgb, var(--seal) 55%, transparent); }
+
+.wave { padding: 8px 14px 2px; }
+.wave-head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; white-space: nowrap; min-width: 0; }
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.eq i { width: 3px; height: 30%; background: var(--accent); }
+.is-playing .eq i { animation: eq 0.5s ease-in-out infinite alternate; }
+.eq i:nth-child(2) { animation-delay: -0.2s !important; }
+.eq i:nth-child(3) { animation-delay: -0.35s !important; }
+@keyframes eq { from { height: 20%; } to { height: 100%; } }
+.wave-status { color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lock-tag { flex: none; font-size: 10.5px; color: var(--muted); padding: 2px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.05); }
+.ms-pill { margin-left: auto; padding: 2px 9px; border-radius: 5px; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.wave-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.btn-play { flex: none; width: 38px; height: 38px; border-radius: 8px; border: 1.5px solid color-mix(in srgb, var(--accent) 65%, transparent); background: color-mix(in srgb, var(--accent) 14%, var(--ink1)); color: #fff; cursor: pointer; }
+.btn-play:disabled { opacity: 0.4; }
+.waveform { flex: 1; min-width: 0; height: 38px; border-radius: 6px; background: rgba(0, 0, 0, 0.35); }
+.stroke-info { margin: 5px 0 0; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+.chips { display: flex; gap: 6px; padding: 8px 14px 12px; min-height: 44px; overflow-x: auto; scrollbar-width: none; }
+.chip {
+  --c: var(--accent); flex: none; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 28px; padding: 0 9px; border-radius: 6px; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+  color: var(--c); background: color-mix(in srgb, var(--c) 12%, var(--ink1)); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); cursor: pointer;
+}
+.chip-x { opacity: 0.45; }
+.chip-empty { color: var(--dim); border-style: dashed; border-color: var(--line); background: transparent; cursor: default; }
+
+/* --------------------------------------------------------------- panels */
+.panel {
+  position: absolute; z-index: 6; left: 0; top: 0;
+  width: calc(var(--el-w) + var(--tr-w) + var(--gap) * 0.6);
+  padding: 14px 16px 16px; border-radius: 16px;
+  background: rgba(23, 20, 30, 0.97); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.panel-head { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
+.panel-tip { margin: -4px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #d6cde0; }
+.field input:not([type]), .field input[maxlength] { height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink1); color: var(--text); font: inherit; font-size: 14px; user-select: text; }
+.field.colors { flex-direction: row; align-items: flex-end; gap: 12px; }
+.field.colors label { display: flex; flex-direction: column; gap: 4px; }
+input[type='color'] { width: 64px; height: 40px; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink1); cursor: pointer; }
+.custom-swatch { flex: 1; height: 40px; border-radius: 8px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.seg-btn { min-height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--ink1); font-size: 12px; cursor: pointer; }
+.seg-btn.is-on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--ink1)); }
+.range-ends { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+.range-ends i { font-style: normal; }
+.btn-primary { min-height: 40px; padding: 0 18px; border-radius: 10px; border: 0; cursor: pointer; font-weight: 900; color: #fff3e6; background: linear-gradient(90deg, var(--seal), #ff7a3d); box-shadow: 0 6px 18px rgba(232, 65, 47, 0.35); }
+
+.drawer {
+  position: fixed; z-index: 20; right: 0; top: 0; bottom: 0; width: min(360px, 90vw);
+  padding: 16px; background: rgba(20, 17, 26, 0.98); border-left: 1px solid var(--line);
+  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 12px;
+}
+.drawer-list { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.drawer-item { display: grid; grid-template-columns: 64px 1fr auto auto; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+.drawer-item img { width: 64px; height: 64px; image-rendering: pixelated; border-radius: 6px; background: #07060a; }
+.drawer-meta { display: flex; flex-direction: column; min-width: 0; }
+.drawer-meta b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drawer-meta small { font-size: 10.5px; color: var(--muted); }
+
+.modal { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(5, 4, 8, 0.7); backdrop-filter: blur(3px); }
+.modal-card { width: min(560px, 92vw); padding: 18px; border-radius: 16px; background: #1a1622; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.modal-card textarea { width: 100%; resize: vertical; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--ink1); color: var(--text); font: 12px/1.5 ui-monospace, 'Noto Sans Mono CJK SC', monospace; word-break: break-all; user-select: text; }
+.modal-card .row { display: flex; gap: 8px; }
+.modal-card hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
+
+.audio-hint { position: fixed; right: 16px; bottom: 12px; padding: 6px 12px; border-radius: 8px; font-size: 12px; color: #d6cde0; background: rgba(20, 17, 26, 0.92); border: 1px solid var(--line); transition: opacity 0.4s; z-index: 5; }
+.audio-hint.is-hidden { opacity: 0; pointer-events: none; }
+.toast {
+  position: fixed; left: 50%; bottom: 16px; z-index: 40; max-width: min(420px, 80vw);
+  padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 700;
+  background: rgba(20, 17, 26, 0.96); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  opacity: 0; transform: translate(-50%, 20px); transition: opacity 0.25s, transform 0.25s; pointer-events: none;
+}
+.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.toast[data-tone='warn'] { border-color: #ff6b6b; color: #ffd0d0; }
+.toast[data-tone='fire'] { border-color: #ff9a4a; color: #ffdcbc; }
+
+/* ----------------------------------------------------------- responsive */
+@media (max-width: 1500px) { :root { --el-w: 196px; --tr-w: 262px; --gap: 60px; } }
+@media (max-width: 1240px) {
+  :root { --el-w: 176px; --tr-w: 240px; --gap: 44px; --pv: clamp(240px, min(100vh - 330px, 36vw), 420px); }
+  .top-actions .pill-btn { padding: 0 10px; font-size: 12px; }
+  .brand-text small { display: none; }
+  .knob { grid-template-columns: 48px 1fr 30px; }
+}
+@media (max-height: 860px) {
+  :root { --pv: clamp(240px, min(100vh - 330px, 36vw), 420px); }
+  body { padding-top: 8px; }
+  .topbar { margin-bottom: 6px; }
+  .hero-title { font-size: 22px; margin: 4px 0 0; }
+  .hero-sub { display: none; }
+  .col-hint { display: none; }
+  .stroke-info { display: none; }
+  .node-trait { padding: 7px 12px 7px 14px; }
+  input[type='range'] { height: 22px; }
+}
+@media (max-width: 1080px) {
+  :root { --el-w: 164px; --tr-w: 228px; --gap: 36px; }
+  .node-en { display: none; }
+  .brand-text { display: none; }
+  .layer-tag { font-size: 11px; gap: 5px; padding-right: 7px; }
+  .dex { margin-left: 0; padding: 1px 5px; }
+}
+
+</style>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i class="bg-a"></i><i class="bg-b"></i><i class="bg-grain"></i></div>
+
+  <header class="topbar">
+    <div class="brand" aria-label="一笔成技">
+      <span class="seal" aria-hidden="true"><i>一</i><i>笔</i><i>成</i><i>技</i></span>
+      <span class="brand-text"><b>一笔成技</b><small>像素技能工坊 · alpha</small></span>
+    </div>
+    <div class="hero">
+      <div class="step" id="step" data-testid="step-badge">第一步 · 画一笔</div>
+      <h1 class="hero-title" id="hero-title" data-testid="skill-title">画一笔，成一技</h1>
+      <p class="hero-sub" id="hero-sub">在画板上按住划一笔 —— 笔势即招式，笔速即声音</p>
+    </div>
+    <div class="top-actions">
+      <button class="pill-btn" id="btn-collection" data-testid="btn-collection" type="button">📚 收藏夹 <b id="col-count">0</b></button>
+      <button class="pill-btn" id="btn-share" data-testid="btn-share" type="button">🔗 分享 / 导入</button>
+    </div>
+  </header>
+
+  <main class="graph" id="graph" data-testid="graph" data-state="blank">
+    <section class="col col-elements" aria-label="元素层">
+      <div class="layer-tag"><b>1</b> 元素层 · 炼成 <span class="dex" id="dex" data-testid="dex">图鉴 0/11</span></div>
+      <div class="col-scroll" id="elements-list"></div>
+      <button class="node-add" id="btn-custom-element" data-testid="btn-custom-element" type="button">＋ 自建元素<small>双色 + 粒子行为</small></button>
+      <p class="col-hint">拖到另一元素上 = <b>炼成</b><br />拖到预览上 = <b>试色</b> · 拖到特性 = <b>注入</b></p>
+    </section>
+
+    <section class="col col-traits" aria-label="特性层">
+      <div class="layer-tag"><b>2</b> 特性层 · 旋钮</div>
+      <div class="col-scroll" id="traits-list"></div>
+    </section>
+
+    <section class="col col-body" aria-label="主体">
+      <div class="layer-tag"><b>3</b> 主体 · 画板</div>
+      <article class="body-card" id="body-card" data-testid="node-body">
+        <div class="port port-in body-port" data-dir="in" title="把特性或元素拖到这里"></div>
+        <header class="card-head">
+          <input class="skill-name no-drag" id="skill-name" data-testid="skill-name" maxlength="24" placeholder="画一笔后自动命名" aria-label="招式名" />
+          <button class="icon-btn" id="btn-autoname" data-testid="btn-autoname" type="button" title="恢复自动命名" hidden>↺</button>
+          <span class="card-meta">128×128</span>
+        </header>
+        <div class="preview-wrap" id="pad" data-testid="pad">
+          <canvas class="preview" id="preview" data-testid="preview" aria-label="128×128 像素画板与预览"></canvas>
+          <canvas class="ink" id="ink" aria-hidden="true"></canvas>
+          <div class="pad-hint" id="pad-hint" data-testid="pad-hint">
+            <span class="brush" aria-hidden="true"></span>
+            <b>画一笔</b>
+            <small>按住拖动 · 笔势即招式 · 笔速即声音</small>
+          </div>
+          <div class="badge" id="badge" data-testid="badge-live">画板 · 128×128</div>
+          <div class="drop-hint">松手 · 试色 / 接入</div>
+        </div>
+        <div class="toolbar">
+          <button class="tool" id="btn-undo" data-testid="btn-undo" type="button" disabled>↶ 上一笔</button>
+          <button class="tool" id="btn-preset" data-testid="btn-preset-crescent" type="button">🌙 月牙斩</button>
+          <button class="tool" id="btn-mutate" data-testid="btn-mutate" type="button" disabled>🎲 变异</button>
+          <button class="tool tool-hot" id="btn-save" data-testid="btn-save" type="button" disabled>⭐ 收藏</button>
+        </div>
+        <section class="wave">
+          <div class="wave-head">
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="wave-status" id="wave-status">待命 · 画一笔即出招</span>
+            <span class="lock-tag">🔒 主体干声锁定</span>
+            <span class="ms-pill" id="ms-readout" data-testid="ms-readout">⚡ --</span>
+          </div>
+          <div class="wave-row">
+            <button class="btn-play" id="btn-play" data-testid="btn-play" type="button" aria-label="重放" disabled>▶</button>
+            <canvas class="waveform" id="waveform" data-testid="waveform" aria-label="主体干声波形"></canvas>
+          </div>
+          <p class="stroke-info" id="stroke-info" data-testid="stroke-info">还没有笔迹</p>
+        </section>
+        <footer class="chips" id="chips" aria-label="招式链"></footer>
+      </article>
+    </section>
+
+    <!-- 自建元素 editor (docks over the left columns so the preview stays visible) -->
+    <section class="panel no-drag" id="panel-custom" data-testid="panel-custom" hidden>
+      <header class="panel-head"><b>＋ 自建元素</b><button class="icon-btn" id="custom-close" type="button" aria-label="关闭">✕</button></header>
+      <p class="panel-tip">边调边看：右侧预览实时试色</p>
+      <label class="field"><span>名字</span><input id="custom-name" data-testid="custom-name" maxlength="6" placeholder="例如 赤岚" /></label>
+      <div class="field colors">
+        <label><span>暗部色</span><input type="color" id="custom-c0" data-testid="custom-c0" value="#3a1c8a" /></label>
+        <label><span>亮部色</span><input type="color" id="custom-c1" data-testid="custom-c1" value="#ff7ad9" /></label>
+        <span class="custom-swatch" id="custom-swatch"></span>
+      </div>
+      <div class="field">
+        <span>粒子行为</span>
+        <div class="seg" id="custom-behavior" role="radiogroup"></div>
+      </div>
+      <label class="field">
+        <span id="custom-amount-label">行为强度</span>
+        <input type="range" id="custom-amount" data-testid="custom-amount" min="0" max="1" step="0.01" value="0.5" />
+        <span class="range-ends"><i id="custom-lo">弱</i><i id="custom-hi">强</i></span>
+      </label>
+      <button class="btn-primary" id="custom-create" data-testid="custom-create" type="button">炼成这个元素</button>
+    </section>
+  </main>
+
+  <aside class="drawer" id="drawer" data-testid="drawer" hidden>
+    <header class="panel-head"><b>📚 收藏夹</b><button class="icon-btn" id="drawer-close" type="button" aria-label="关闭">✕</button></header>
+    <p class="panel-tip">保存在本机浏览器（localStorage）</p>
+    <div class="drawer-list" id="drawer-list"></div>
+  </aside>
+
+  <div class="modal" id="share-modal" data-testid="share-modal" hidden>
+    <div class="modal-card">
+      <header class="panel-head"><b>🔗 分享 / 导入</b><button class="icon-btn" id="share-close" type="button" aria-label="关闭">✕</button></header>
+      <p class="panel-tip">分享码包含定稿笔迹、干声种子与参数版本、元素与旋钮——好友粘贴即可还原同一招（码不一定短）。</p>
+      <textarea id="share-code" data-testid="share-code" readonly rows="4"></textarea>
+      <div class="row">
+        <button class="btn-primary" id="share-copy" type="button">复制分享码</button>
+        <button class="pill-btn" id="share-link" type="button">复制链接</button>
+      </div>
+      <hr />
+      <textarea id="share-input" data-testid="share-input" rows="3" placeholder="粘贴好友的分享码或链接…"></textarea>
+      <div class="row"><button class="btn-primary" id="share-import" data-testid="share-import" type="button">导入并还原</button></div>
+    </div>
+  </div>
+
+  <div class="audio-hint" id="audio-hint">🔈 轻触任意处解锁音频</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+(() => {
+'use strict';
+const __mods = Object.create(null);
+const __cache = Object.create(null);
+function __req(id) {
+  if (__cache[id]) return __cache[id];
+  const ex = (__cache[id] = Object.create(null));
+  const def = (name, get) => Object.defineProperty(ex, name, { get, enumerable: true });
+  __mods[id](ex, def);
+  return ex;
+}
+// ---- vfx/stroke.js
+__mods["vfx/stroke.js"] = function (__exports, __def) {
+__def("createStrokeBody", () => createStrokeBody);
+__def("strokeStations", () => strokeStations);
+// Finalized bodies are plain data. Geometry caches never enter a save or the audio patch.
+const round = n => Math.round(n * 100) / 100;
+const quarterPixel = n => Math.round(n * 4) / 4;
+const link = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+
+function measure(points) {
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++) {
+    lengths.push(lengths[i - 1] + link(points[i - 1], points[i]));
+  }
+  const corners = [];
+  let left = 0, right = 1, lastTurn = -Infinity;
+  // Measure over a few pixels so individual mouse jitter doesn't trigger a hit.
+  for (let i = 1; i < points.length - 1; i++) {
+    while (left + 1 < i && lengths[left + 1] <= lengths[i] - 4) left++;
+    right = Math.max(i + 1, right);
+    while (right + 1 < points.length && lengths[right] - lengths[i] < 4) right++;
+    const a = points[left], b = points[i], c = points[right];
+    const u = link(a, b), v = link(b, c);
+    if (u < 1 || v < 1) continue;
+    const cos = ((b.x-a.x)*(c.x-b.x) + (b.y-a.y)*(c.y-b.y)) / (u*v);
+    if (cos > 0.6) continue;
+    const angleDeg = round(Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI);
+    if (lengths[i] - lastTurn > 5) corners.push({ t: b.t, angleDeg });
+    else if (angleDeg > corners[corners.length - 1].angleDeg) corners[corners.length - 1] = { t: b.t, angleDeg };
+    lastTurn = lengths[i];
+  }
+  const lengthPx = round(lengths[lengths.length - 1]);
+  const durationMs = points[points.length - 1].t;
+  return { lengthPx, durationMs, meanSpeedPxPerSec: round(1000 * lengthPx / Math.max(1, durationMs)), corners };
+}
+
+function createStrokeBody(samples, { seed } = {}) {
+  if (!Array.isArray(samples)) return null;
+  const points = [];
+  let xMin = 127, xMax = 0, yMin = 127, yMax = 0, origin;
+  for (const sample of samples) {
+    if (!sample || ![sample.x, sample.y, sample.t].every(Number.isFinite)) continue;
+    const x = quarterPixel(Math.max(0, Math.min(127, sample.x)));
+    const y = quarterPixel(Math.max(0, Math.min(127, sample.y)));
+    origin ??= sample.t;
+    const prev = points[points.length - 1];
+    const t = Math.max(prev?.t ?? 0, Math.round(sample.t - origin));
+    if (prev && prev.x === x && prev.y === y && prev.t === t) continue;
+    points.push({ x, y, t });
+    xMin = Math.min(xMin, x); xMax = Math.max(xMax, x);
+    yMin = Math.min(yMin, y); yMax = Math.max(yMax, y);
+  }
+  if (!points.length || (xMin === xMax && yMin === yMax)) return null;
+  // Fit only when an edge needs clearance. Preserve aspect, direction and placement.
+  const scale = Math.min(1, 107 / Math.max(xMax - xMin, yMax - yMin));
+  const dx = Math.max(10 - xMin*scale, Math.min(0, 117 - xMax*scale));
+  const dy = Math.max(10 - yMin*scale, Math.min(0, 117 - yMax*scale));
+  let hash = 2166136261;
+  for (const p of points) {
+    p.x = quarterPixel(p.x*scale + dx); p.y = quarterPixel(p.y*scale + dy);
+    for (const value of [p.x, p.y, p.t]) hash = Math.imul(hash ^ Math.round(value*100), 16777619);
+  }
+  return { version: 1, kind: 'stroke', points, seed: (seed ?? hash) >>> 0, sfx: measure(points) };
+}
+
+// Stations run in pen order, including both passes through a crossing.
+function strokeStations(points) {
+  let length = 0;
+  const path = [];
+  const motion = [];
+  if (!points.length) return { path, motion };
+  const duration = points[points.length - 1].t - points[0].t;
+  let a = points[0];
+  for (let i = 1; i < points.length; i++) {
+    const b = points[i];
+    const d = link(a, b);
+    if (duration > 0) motion.push({ t: (a.t - points[0].t)/duration, u: length });
+    if (!d) { a = b; continue; }
+    const nx = (b.y - a.y)/d, ny = (a.x - b.x)/d;
+    const steps = Math.ceil(d / 0.8);
+    if (!path.length) path.push({ x: a.x, y: a.y, nx, ny, length: 0, texels: [] });
+    for (let j = 1; j <= steps; j++) {
+      const t = j/steps;
+      path.push({ x: a.x + (b.x-a.x)*t, y: a.y + (b.y-a.y)*t, nx, ny, length: length + d*t, texels: [] });
+    }
+    length += d;
+    a = b;
+  }
+  for (const p of path) p.u = p.length / length;
+  if (motion.length && length) {
+    for (const beat of motion) beat.u /= length;
+    motion.push({ t: 1, u: 1 });
+  }
+  return { path, motion };
+}
+
+};
+
+// ---- vfx/elements.js
+__mods["vfx/elements.js"] = function (__exports, __def) {
+__def("material", () => material);
+__def("ELEMENTS", () => ELEMENTS);
+const ELEMENTS = [
+  { id: 'fire', name: '火元素', en: 'Fire', colors: ['#e64325', '#ffb844'], behavior: 'ember', amount: 0.5 },
+  { id: 'ice', name: '冰元素', en: 'Ice', colors: ['#438be9', '#8af6ff'], behavior: 'shard', amount: 0.5 },
+  { id: 'lightning', name: '雷元素', en: 'Lightning', colors: ['#9060ff', '#ffe867'], behavior: 'arc', amount: 0.5 },
+  { id: 'poison', name: '毒元素', en: 'Poison', colors: ['#178568', '#bcf04a'], behavior: 'spore', amount: 0.5 },
+];
+
+const base = new Map(ELEMENTS.map(element => [element.id, element]));
+const unpack = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const mix = (a, b, t) => a.map((v, i) => Math.round(v*(1-t) + b[i]*t));
+const blank = [9, 13, 22], white = [255, 255, 255];
+const slots = [];
+const motion = { rise: 'ember', fall: 'shard', spark: 'arc', drift: 'spore' };
+
+// Each connected effect gets its own indexed inks. Cache by colour values so
+// live editing either swatch updates even when the UI reuses its descriptor.
+function material(input, slot, rgba) {
+  const e = typeof input === 'string' ? base.get(input) : input;
+  if (!Array.isArray(e?.colors) || e.colors.length !== 2 ||
+      !e.colors.every(s => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s))) return null;
+  const adapterOrder = Object.hasOwn(motion, e.behavior);
+  const behavior = adapterOrder ? motion[e.behavior] : e.behavior ?? 'ember';
+  const param = e.param ?? e.amount;
+  const amount = Number.isFinite(param) ? Math.min(1, Math.max(0, param)) : 0.5;
+  const shadow = e.colors[adapterOrder ? 1 : 0], light = e.colors[adapterOrder ? 0 : 1];
+  const key = shadow + light + behavior + amount;
+  if (slots[slot]?.key === key) return slots[slot];
+  const a = unpack(shadow), b = unpack(light);
+  // Put the two parent pigments on adjoining facets. A narrow illuminated seam
+  // joins even complementary hues without averaging the whole blade to grey.
+  const bridge = mix(a.map((v,i) => Math.max(v, b[i])), white, 0.13);
+  const colors = [mix(blank,a,0.32), mix(blank,a,0.63), a, mix(a,bridge,0.28),
+    mix(b,bridge,0.42), b, mix(b,white,0.38), mix(b,white,0.84)];
+  const start = 32 + slot*16;
+  const ramp = colors.map((_, i) => start+i);
+  const dim = ramp.map(i => i+8);
+  const bytes = Uint8Array.from([...colors, ...colors.map(c => mix(blank,c,0.46))].flatMap(c => [...c, 255]));
+  rgba.set(new Uint32Array(bytes.buffer), start);
+  slots[slot] = { key, ramp, dim, behavior, amount };
+  return slots[slot];
+}
+
+};
+
+// ---- vfx/index.js
+__mods["vfx/index.js"] = function (__exports, __def) {
+__def("renderPreview", () => renderPreview);
+__def("resetVfx", () => resetVfx);
+__def("BODY", () => BODY);
+__def("TRAITS", () => TRAITS);
+__def("CYCLE_MS", () => CYCLE_MS);
+const { strokeStations, createStrokeBody } = __req("vfx/stroke.js");
+const { material } = __req("vfx/elements.js");
+__def("createStrokeBody", () => __req("vfx/stroke.js")["createStrokeBody"]);
+__def("ELEMENTS", () => __req("vfx/elements.js")["ELEMENTS"]);
+
+const BODY = {
+  id: 'dimensional-slash',
+  name: '月牙斩',
+  en: 'CRESCENT SLASH',
+  size: 128
+};
+
+const dial = (min, max, step, value) => ({ min, max, step, default: value });
+
+const TRAITS = [
+  { id: 'afterimage', name: '残影拖尾', en: 'AfterImage', dsp: '多插头元素残影回声',
+    dials: { count: dial(0, 8, 1, 3), spread: dial(0, 1, 0.01, 0.5) } },
+  { id: 'glitch-tear', name: '空间故障撕裂', en: 'GlitchTear', dsp: '像素扫描切片错位',
+    dials: { strength: dial(0, 1, 0.01, 0.5) } },
+  { id: 'impact-frame', name: '黑白冲击帧', en: 'ImpactFrame', dsp: '撞击前真空抽空重锤',
+    dials: { timing: dial(0, 900, 1, 348) } },
+  { id: 'cross-flare', name: '极光星芒', en: 'CrossFlare', dsp: '星芒金属清鸣回闪',
+    dials: { count: dial(0, 8, 1, 4) } }
+];
+
+const CYCLE_MS = 1080;
+
+// One indexed-color cel is composed back to front and submitted in one canvas write.
+const SIZE = BODY.size;
+const FIELD = SIZE * SIZE;
+const SWATCHES = [
+  '#090d16',
+  // Body, from the chipped inner lip to the honed outer edge.
+  '#162943', '#173e7d', '#2356bd', '#397eea', '#28addc', '#56e1ef', '#a3f8fa', '#f2ffff',
+  // Two densities of blue echo.
+  '#0e1c30', '#132e50', '#18507b', '#247da4', '#40adc5',
+  // Embers, flame shadow, vermilion, orange, gold and incandescent yellow.
+  '#261922', '#582332', '#962f27', '#da4225', '#ff782a', '#ffba46', '#ffdf78', '#fff2b0',
+  // Scan-line fringes, fractured silver, and flare light.
+  '#983957', '#44bad2', '#253446', '#617888', '#b9d1d7', '#fbffff', '#83edfc', '#11151d',
+];
+const ICE = [1, 2, 3, 4, 5, 6, 7, 8];
+const ECHO = [9, 10, 10, 11, 11, 12, 13, 6];
+const FAR_ECHO = [9, 9, 10, 10, 11, 11, 12, 12];
+const SILVER = [29, 29, 24, 25, 26, 27, 27, 27];
+const WHITE_HOT = [3, 4, 6, 7, 7, 8, 8, 8];
+
+// Pack native-order RGBA words once. Each source pixel stays opaque.
+const rgbaBytes = Uint8ClampedArray.from(SWATCHES.flatMap(hex => [
+  parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16), 255,
+]));
+const rgba = new Uint32Array(128);
+rgba.set(new Uint32Array(rgbaBytes.buffer));
+const pixels = new Uint8Array(FIELD);
+const row = new Uint8Array(SIZE);
+const buffers = new WeakMap();
+const clamp = n => Math.min(1, Math.max(0, n));
+const ease = n => { const s = clamp(n); return s * s * (3 - 2 * s); };
+
+let frameSeed = 0;
+const grain = (x, y, salt = 0) => fixedGrain(x, y, salt ^ frameSeed);
+
+function fixedGrain(x, y, salt = 0) {
+  let bits = Math.imul(x + 17, 1597334677) ^ Math.imul(y + 51, 3812015801) ^ salt;
+  bits = Math.imul(bits ^ (bits >>> 15), 2246822519);
+  return ((bits ^ (bits >>> 13)) >>> 0) / 4294967296;
+}
+
+function dot(x, y, ink) {
+  if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) pixels[y * SIZE + x] = ink;
+}
+
+// Equal-distance stations along an asymmetric hooked path. Store the closest
+// station, normal distance and fixed engraving texture of each nearby texel.
+function crescentStations() {
+  const path = [];
+  const segments = [
+    [[17, 69], [38, 49], [67, 23], [86, 34]],
+    [[86, 34], [102, 40], [104, 55], [99, 69]],
+    [[99, 69], [95, 83], [87, 95], [69, 95]],
+  ];
+  let distance = 0;
+  for (const [a, b, c, d] of segments) {
+    for (let i = 0; i <= 120; i++) {
+      const t = i / 120, s = 1 - t;
+      const at = k => s ** 3 * a[k] + 3*s*s*t*b[k] + 3*s*t*t*c[k] + t**3*d[k];
+      const x = at(0), y = at(1);
+      const prev = path[path.length - 1];
+      if (prev) {
+        const step = Math.hypot(x - prev.x, y - prev.y);
+        if (step < 0.001) continue;
+        distance += step;
+      }
+      const dx = s*s*(b[0]-a[0]) + 2*s*t*(c[0]-b[0]) + t*t*(d[0]-c[0]);
+      const dy = s*s*(b[1]-a[1]) + 2*s*t*(c[1]-b[1]) + t*t*(d[1]-c[1]);
+      const length = Math.hypot(dx, dy);
+      path.push({ x, y, nx: dy / length, ny: -dx / length, length: distance, texels: [] });
+    }
+  }
+  for (const p of path) p.u = p.length / distance;
+  return path;
+}
+
+function prepareGeometry(path, custom = false, seed = 0) {
+  const distance = path[path.length - 1].length;
+  const radius = custom ? 16 : 10;
+  const limit = custom ? radius**2 : 110;
+  const nearest = new Int32Array(FIELD);
+  const squared = new Float32Array(FIELD);
+  // Independent sections let the later pass of a loop paint over the earlier one.
+  const section = custom ? Math.max(32, Math.ceil(path.length / 16)) : path.length;
+  for (let first = 0; first < path.length; first += section) {
+    squared.fill(Infinity);
+    const touched = [];
+    for (let i = first; i < Math.min(first + section, path.length); i++) {
+      const p = path[i];
+      const bottom = Math.min(127, Math.ceil(p.y)+radius), right = Math.min(127, Math.ceil(p.x)+radius);
+      for (let y = Math.max(0, Math.floor(p.y)-radius); y <= bottom; y++) {
+        for (let x = Math.max(0, Math.floor(p.x)-radius); x <= right; x++) {
+          const delta = (x-p.x)**2 + (y-p.y)**2;
+          const pos = y*SIZE+x;
+          if (delta >= limit || delta >= squared[pos]) continue;
+          if (squared[pos] === Infinity) touched.push(pos);
+          nearest[pos] = i;
+          squared[pos] = delta;
+        }
+      }
+    }
+    if (!custom) touched.sort((a,b) => a-b);
+    for (const pos of touched) {
+      const i = nearest[pos], p = path[i];
+      const x = pos % SIZE, y = Math.floor(pos / SIZE);
+      let n = (x - p.x)*p.nx + (y - p.y)*p.ny;
+      if (custom) {
+        // Cut the strip perpendicular to the tangent at section boundaries.
+        const along = (y-p.y)*p.nx - (x-p.x)*p.ny;
+        if ((i === first && along < -0.5) || (i === Math.min(first+section,path.length)-1 && along > 0.5)) continue;
+        n = (n < 0 ? -1 : 1) * Math.sqrt(squared[pos]);
+      }
+      p.texels.push({ x, y, n, noise: fixedGrain(x, y, seed), fleck: fixedGrain(x >> 1, y >> 1, 31 ^ seed) });
+    }
+  }
+  return { path, custom, seed, distance };
+}
+
+const crescent = prepareGeometry(crescentStations());
+let strokes = new WeakMap();
+
+function geometryFor(body) {
+  if (body?.preset === 'crescent' || (body?.id === BODY.id && !body.stroke)) return crescent;
+  const points = body?.stroke?.points ?? body?.points;
+  if (!Array.isArray(points) || (body.version !== undefined && body.version !== 1 && !body.stroke)) return null;
+  const seed = body.seed >>> 0;
+  let cached = strokes.get(points);
+  if (!cached || cached.seed !== seed) {
+    // The app adapter may supply a cleaned pad stroke directly. Fit it once
+    // using exactly the same operation as the public pointer-up helper.
+    const finalized = body.stroke ? createStrokeBody(points, { seed })?.points : points;
+    if (!finalized || !finalized.every(p => p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+        p.x >= 0 && p.x <= 127 && p.y >= 0 && p.y <= 127)) return null;
+    const { path, motion } = strokeStations(finalized);
+    const geometry = path.length ? prepareGeometry(path, true, seed) : null;
+    if (geometry) geometry.motion = motion;
+    cached = { seed, geometry };
+    strokes.set(points, cached);
+  }
+  return cached.geometry;
+}
+
+// Follow the player's accelerations and pauses during the attack reveal.
+function travel(motion, phase) {
+  if (motion.length < 2 || phase >= 1) return phase;
+  let lo = 0, hi = motion.length-1;
+  while (hi-lo > 1) {
+    const mid = (lo+hi) >>> 1;
+    if (motion[mid].t <= phase) lo = mid;
+    else hi = mid;
+  }
+  const a = motion[lo], b = motion[hi];
+  const t = b.t > a.t ? clamp((phase-a.t)/(b.t-a.t)) : 1;
+  return phase*0.25 + (a.u + t*(b.u-a.u))*0.75;
+}
+
+function pose(ms, geometry, penWidth) {
+  if (!geometry) return null;
+  if (geometry.custom) {
+    if (ms < 0 || ms >= 1050) return null;
+    const collapse = ease((ms - 565) / 485);
+    return {
+      geometry, ms,
+      start: -0.006 + 0.995 * collapse,
+      end: 0.085 + 0.922 * travel(geometry.motion, ease((ms + 30)/420)),
+      width: penWidth * (0.38 + 0.62 * ease(ms/240)) * (1 - 0.96*collapse),
+      dx: 0, dy: 0,
+    };
+  }
+  if (ms <= 0 || ms >= 1050) return null;
+  const rise = ease(ms / 450);
+  const collapse = ease((ms - 525) / 525);
+  return {
+    geometry,
+    start: 0.095 + 0.070 * ease((ms-292)/172) + 0.805 * collapse,
+    end: 0.10 + 0.62 * ease(ms / 300) + 0.275 * ease((ms-260) / 270),
+    width: (0.25 + 0.75 * ease(ms / 210)) * (1 - 0.98 * collapse),
+    dx: Math.round(-7 * (1-rise) + 2*collapse),
+    dy: Math.round(6 * (1-rise) + 2*collapse),
+    ms,
+  };
+}
+
+function blade(pose, palette, echo = 0, hit = false) {
+  if (!pose) return;
+  const {start, end, width} = pose;
+  if (end - start < 0.012) return;
+  const shrink = 1 - 0.058 * echo;
+  const dx = pose.dx - Math.round(echo*3), dy = pose.dy + Math.round(echo*5);
+  for (const p of pose.geometry.path) {
+    if (p.u <= start || p.u >= end) continue;
+    const t = (p.u - start) / (end - start);
+    // The left extremity is a drawn-out hairline. The forward tip hooks back
+    // sharply. Both boundaries meet at a single point.
+    const profile = Math.pow(Math.sin(Math.PI * t), 0.67) * (0.52 + 0.85*t);
+    // The impact cel smears two broad faces across the tail and the hook.
+    const contact = hit ? 3.8 * Math.sin(Math.PI*t)**0.7 * Math.cos(Math.PI*t)**2 : 0;
+    const scale = pose.geometry.custom ? Math.min(1, Math.max(0.18, pose.geometry.distance/85)) : 1;
+    const half = (0.28 + (7.95*width*profile + contact)*scale) * Math.max(0.24, 1 - 0.17*echo);
+    const spine = scale * 1.1 * Math.sin(Math.PI * (t*1.5 - 0.24));
+    for (const {x, y, n, noise, fleck} of p.texels) {
+      const v = (n-spine) / half;
+      if (Math.abs(v) > 1.02 || (Math.abs(v) > 0.9 && noise < 0.25)) continue;
+      // Bent comb marks on the trailing edge break into individual chips
+      // around the curved mirror-bright cutting face.
+      const tooth = (p.length - 0.68*n + 0.016*n*n) % 2.63;
+      if (t < 0.74 && v > -0.52 + t*1.74 && tooth < (hit ? 0.40 : 0.94)) continue;
+      if (echo && (noise < 0.037*echo || (v < -0.28 && fleck < 0.15))) continue;
+      const face = v + (noise-0.5)*0.23 + (fleck-0.5)*0.17;
+      let shade = face < -0.88 ? 0 : face < -0.68 ? 2 : face < -0.30 ? 3 :
+        face < 0.03 ? 4 : face < 0.44 ? 5 : face < 0.67 ? 6 : 7;
+      if (noise < 0.12 && face > -0.65) shade = fleck < 0.42 ? 0 : Math.max(1, shade-3);
+      if (v < -0.5 && noise < 0.06) continue;
+      dot(Math.round(65+(x-65)*shrink)+dx, Math.round(68+(y-68)*shrink)+dy, palette[shade]);
+    }
+  }
+}
+
+function atFraction(pose, fraction) {
+  const path = pose.geometry.path;
+  const u = pose.start + (pose.end - pose.start)*fraction;
+  let lo = 0, hi = path.length-1;
+  while (lo < hi) {
+    const mid = (lo+hi) >>> 1;
+    if (path[mid].u < u) lo = mid+1;
+    else hi = mid;
+  }
+  return path[lo];
+}
+
+// Narrow, leaning tongues with a dark red heel and a stepped golden center.
+function fireWake(p, ms, strength, ink) {
+  if (!p) return;
+  const speed = 0.45 + 1.1 * ink.amount;
+  const ramp = ink.ramp;
+  for (let i = 0; i < 10; i++) {
+    const anchor = atFraction(p, (i + 0.55)/10.5);
+    const flutter = Math.sin(speed*ms/70 + 2.1*i);
+    const length = Math.round((6 + 12*grain(i, 3) + 3*flutter) * strength * speed);
+    const x = anchor.x + p.dx + 1.5*anchor.nx;
+    const y = anchor.y + p.dy + 1.5*anchor.ny;
+    for (let j = length; j > 0; j--) {
+      const t = j/length;
+      const px = Math.round(x - (6 + 8*grain(i, 5))*t + (1.6+flutter)*Math.sin(t*6+i)*t);
+      const py = Math.round(y + 2*Math.sin(t*4) - j*0.85);
+      const spread = Math.round((1-t)**0.8*(2.4+1.8*grain(i, 6)));
+      for (let k = -spread; k <= spread; k++) {
+        dot(px+k, py, k === -spread && spread > 1 ? ramp[1] : (Math.abs(k) <= spread/2 && t < 0.68 ? ramp[6] : ramp[3]));
+      }
+    }
+    const age = (speed*ms/390 + grain(i, 9)) % 1;
+    const ex = Math.round(x - 6 - age*(7+10*grain(i, 12)));
+    const ey = Math.round(y + 2 - age*17*speed);
+    if (strength > 0.25 && age < strength) {
+      dot(ex, ey, age < 0.48 ? ramp[6] : ramp[3]);
+      if (i % 4 === 0) dot(ex+1, ey+1, ramp[2]);
+    }
+  }
+}
+
+function particles(p, ms, ink) {
+  if (!p || !ink || p.width < 0.14) return;
+  if (ink.behavior === 'ember') {
+    fireWake(p, ms, p.width, ink);
+    return;
+  }
+  const { ramp, amount } = ink;
+  const speed = 0.45 + amount*1.25;
+  for (let i = 0; i < 13; i++) {
+    const age = (ms*speed/510 + grain(i, 19)) % 1;
+    const point = atFraction(p, (i+0.5)/13);
+    const side = i%2 ? 1 : -1;
+    const reach = side*(4 + age*(5+amount*16));
+    let x = Math.round(point.x + p.dx + reach*point.nx);
+    let y = Math.round(point.y + p.dy + reach*point.ny);
+    if (age > Math.min(1, p.width+0.12)) continue;
+    if (ink.behavior === 'shard') {
+      // Falling beveled splinters, with a one-pixel glint on the long face.
+      y += Math.round(age*age*(8+amount*12));
+      const h = 2 + Math.round(3*(1-age));
+      for (let j = -h; j <= h; j++) {
+        const lean = x + Math.round(j*0.48);
+        dot(lean,y+j,ramp[6]);
+        if (Math.abs(j) < h/2) dot(lean+1,y+j,ramp[2]);
+      }
+    } else if (ink.behavior === 'arc') {
+      // A connected, stepped discharge with a shorter secondary branch.
+      const tick = Math.floor(ms*speed/64);
+      const n = 5 + Math.round(amount*10);
+      for (let j = 0; j < n; j++) {
+        x += side;
+        y += j%4 < 2 ? 1 : (grain(i, tick) < 0.5 ? -1 : 0);
+        dot(x, y, ramp[j%5 ? 6 : 3]);
+        if (j === 3) {
+          for (let k = 1; k <= 4; k++) dot(x+side*k, y-k,ramp[3]);
+        }
+      }
+    } else if (ink.behavior === 'spore') {
+      x += Math.round(Math.sin(age*5+i)*(2+amount*4));
+      y -= Math.round(age*(8+amount*16));
+      const r = 1 + Math.round((1-age)*2);
+      for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+        const dist = Math.hypot(a,b);
+        if (dist >= r-1 && dist <= r+0.1) dot(x+a,y+b,ramp[a+b < 0 ? 6 : 2]);
+      }
+      dot(x-1,y-1,ramp[7]);
+    }
+  }
+}
+
+function strayChips(p, ms) {
+  for (let i = 0; i < 7; i++) {
+    const life = (ms/315 + fixedGrain(i, 8, p.geometry.seed)) % 1;
+    if (life > p.width*0.85 || ms < 100) continue;
+    const anchor = atFraction(p, 0.1 + fixedGrain(i, 13, p.geometry.seed)*0.8);
+    const offset = (6 + life*6) * (i%3 === 0 ? -1 : 1);
+    const x = Math.round(anchor.x + p.dx + offset*anchor.nx - life*3);
+    const y = Math.round(anchor.y + p.dy + offset*anchor.ny);
+    dot(x, y, life < 0.25 ? 7 : life < 0.46 ? 5 : 2);
+  }
+}
+
+const TEARS = [[0.21,3,5], [0.55,2,-7], [0.69,4,7], [0.90,2,-5]];
+function tear(p, ms, strength, ink) {
+  if (!p || strength <= 0 || ms < 158 || ms > 793) return;
+  const frame = Math.floor(ms / 65);
+  for (let i = 0; i < TEARS.length; i++) {
+    const [fraction, height, shift] = TEARS[i];
+    const anchor = atFraction(p, fraction);
+    const y0 = Math.round(anchor.y + p.dy + (frame%3-1)*2);
+    const dx = Math.round(((frame+i)%4 === 0 ? -shift : shift)*strength*2);
+    if (!dx) continue;
+    for (let y = Math.max(0,y0); y < Math.min(SIZE,y0+Math.ceil(height*strength*2)); y++) {
+      const start = y*SIZE;
+      row.set(pixels.subarray(start, start+SIZE));
+      pixels.fill(0, start, start+SIZE);
+      for (let x = 0; x < SIZE; x++) {
+        if (!row[x]) continue;
+        if (y === y0 && !row[x-1]) dot(x+dx-2,y,ink?.ramp[2] ?? 22);
+        if (y === y0 && !row[x+1]) dot(x+dx+2,y,ink?.ramp[5] ?? 23);
+        // A missing run of pixels exposes the gap behind each displaced slice.
+        if (y !== y0 || (x+frame*3)%17 > 5) dot(x+dx,y,row[x]);
+      }
+    }
+    if ((i+frame)%2 === 0) {
+      const x0 = Math.round(anchor.x+p.dx);
+      for (let k = 3; k < 9 + 9*grain(i,frame); k++)
+        dot(x0+Math.sign(dx)*k, y0, k < 9 ? 7 : 23);
+    }
+  }
+}
+
+function fractures(p, elapsed, ink) {
+  // Splinters open out from the negative space at contact.
+  const force = Math.sin(Math.PI * clamp((elapsed - 2)/124));
+  if (!p || force <= 0.04) return;
+  const center = p.geometry.custom ? atFraction(p, 0.81) : { x: 65, y: 65 };
+  for (let i = 0; i < 8; i++) {
+    const angle = i*Math.PI/4 + (grain(i,4)-0.5)*0.13;
+    const reach = Math.round((12+8*grain(i,3))*force);
+    for (let j = 0; j < reach; j++) {
+      const r = 12 + j + (1-force)*4;
+      const x = Math.round(center.x + Math.cos(angle)*r*1.12);
+      const y = Math.round(center.y + Math.sin(angle)*r);
+      dot(x, y, j < 2 ? (ink?.ramp[3] ?? 25) : 27);
+      if (j > reach*0.64 && j < reach*0.90) dot(x, y+1, 26);
+    }
+  }
+}
+
+const STARS = [[0.14,0.67,0.2], [0.34,1.00,0], [0.57,0.67,0.13], [0.83,0.68,0.31]];
+function stars(p, ms, impact, count, ink) {
+  if (!p) return;
+  const attack = ease((ms-120)/185);
+  const release = 1-ease((ms-530)/310);
+  for (let i = 0; i < count; i++) {
+    const [original, scale, phase] = STARS[i%4];
+    const fraction = count === 4 ? original : (i+0.5)/count;
+    const point = atFraction(p, fraction);
+    const x = Math.round(point.x + p.dx + point.nx*8*p.width);
+    const y = Math.round(point.y + p.dy + point.ny*8*p.width);
+    const flicker = 0.79 + 0.21*Math.cos((ms/320 + phase)*Math.PI*2);
+    const power = attack * release * scale * (impact ? 1 : flicker);
+    if (power < 0.10) continue;
+    const radius = Math.ceil(17*power);
+    for (let b = -radius; b <= radius; b++) {
+      for (let a = -radius; a <= radius; a++) {
+        const r2 = (a*a+b*b)/(radius*radius);
+        const pos = (y+b)*SIZE+x+a;
+        if (r2 < 1 && pixels[pos] === 0 && (a+b)%2 === 0 && grain(a,b) > 0.24+r2*0.70)
+          dot(x+a, y+b, r2 < 0.15 ? 11 : r2 < 0.52 ? 10 : 9);
+      }
+    }
+    const arms = [[1,0,39], [0,1,18], [1,1,8], [1,-1,8]];
+    for (const [ax, ay, length] of arms) {
+      const reach = Math.round(length*power);
+      for (let j = -reach; j <= reach; j++) {
+        if (x+ax*j > 124) continue;
+        dot(x+ax*j, y+ay*j, Math.abs(j) < reach*0.6 ? 27 : (ink?.ramp[5] ?? (ay === 0 ? 28 : 7)));
+      }
+    }
+    if (power > 0.48) {
+      for (let b=-2; b<=2; b++)
+        for (let a=-2; a<=2; a++) if (Math.abs(a)+Math.abs(b) <= 2) dot(x+a,y+b,27);
+    }
+  }
+}
+
+function setting(trait, name, fallback, max) {
+  const value = trait?.dials?.[name] ?? trait?.params?.[name];
+  return Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : fallback;
+}
+
+function impactCel(negative) {
+  for (let i = 0; i < FIELD; i++) {
+    const value = pixels[i];
+    if (!value) continue;
+    const power = value >= 32 ? value%8 : value <= 8 ? value-1 : value <= 13 ? value-8 : 5;
+    const x = i % SIZE, y = Math.floor(i / SIZE);
+    const shard = grain((x+(y>>1))>>2, y>>1, 64);
+    const split = shard < 0.11 && grain(x,y) > 0.12;
+    pixels[i] = split ? (negative ? 27 : 29) : SILVER[negative ? 7-power : power];
+  }
+}
+
+function renderPreview(ctx, state = {}) {
+  const started = performance.now();
+  const time = Number.isFinite(state.timeMs) ? state.timeMs : 0;
+  const ms = ((time % CYCLE_MS) + CYCLE_MS) % CYCLE_MS;
+  const body = 'body' in state ? state.body : state.bodyId === BODY.id ? BODY : null;
+  const geometry = geometryFor(body);
+  frameSeed = (body?.seed ?? geometry?.seed) >>> 0;
+  const w = body?.stroke?.width;
+  const width = Number.isFinite(w) ? Math.max(0.6, Math.min(1.6, w)) : 1;
+  const cel = time => pose(time, geometry, width);
+  const p = cel(ms);
+  const traits = Array.isArray(state.traits) ? state.traits : [];
+  const find = id => traits.find(t => t?.id === id);
+  const echo = find('afterimage'), glitch = find('glitch-tear');
+  const flash = find('impact-frame'), flare = find('cross-flare');
+  const tint = material(state.tint ?? state.element, 0, rgba);
+  const inkFor = (trait, slot) => material(trait?.element ?? trait?.elementId, slot, rgba);
+  const echoInk = inkFor(echo, 1), glitchInk = inkFor(glitch, 2);
+  const flashInk = inkFor(flash, 3), flareInk = inkFor(flare, 4);
+  const hitAt = flash?.dials ? 900*setting(flash,'timing',348/900,1) : setting(flash,'timing',348,900);
+  const elapsed = ms - hitAt;
+  const impact = !!flash && elapsed >= 0 && elapsed < 126;
+  const flares = flare ? Math.round(setting(flare,'count',4,8)) : 0;
+  const echoes = echo ? Math.round(setting(echo,'count',3,8)) : 0;
+  pixels.fill(0);
+
+  const spread = setting(echo,'spread',0.5,1);
+  const compression = impact ? 0.4 : 1;
+  const spacing = compression*(0.2+1.6*spread);
+  for (let i = echoes; i > 0; i--) {
+    const ghost = cel((ms-i*46*spacing+CYCLE_MS)%CYCLE_MS);
+    const close = i === 1;
+    const palette = close ? (echoInk?.ramp ?? (impact ? WHITE_HOT : ECHO)) : (echoInk?.dim ?? FAR_ECHO);
+    const separation = i <= 3 ? i : 3 + (i-3)*0.5;
+    blade(ghost, palette, separation*compression*spread*2);
+  }
+  if (echoes && echoInk) particles(cel(ms-52), ms, echoInk);
+  if (p) {
+    if (tint) particles(p, ms, tint);
+    const lit = flares && ms > 170 && ms < 770;
+    blade(p, tint?.ramp ?? (lit ? WHITE_HOT : ICE), 0, impact);
+    if (geometry.custom && (ms < 55 || geometry.distance < 2)) {
+      const tip = atFraction(p,0.5);
+      dot(Math.round(tip.x), Math.round(tip.y), (tint?.ramp ?? ICE)[6]);
+    }
+    if (!geometry.custom && !tint && echoes && echoInk) blade(cel(ms-25), echoInk.ramp, 0.36, impact);
+    if (!tint) strayChips(p, ms);
+  }
+  const strength = setting(glitch,'strength',0.5,1);
+  if (glitch && strength > 0) {
+    if (ms >= 158 && ms <= 793) particles(p, ms, glitchInk);
+    tear(p, ms, strength, glitchInk);
+  }
+  if (impact) {
+    impactCel(elapsed < 25);
+    particles(p, ms, flashInk);
+    fractures(p, elapsed, flashInk);
+  }
+  if (flares) {
+    if (ms > 170 && ms < 770) particles(p, ms, flareInk);
+    stars(p, ms, impact, flares, flareInk);
+  }
+
+  let buffer = buffers.get(ctx);
+  if (!buffer) {
+    const image = ctx.createImageData(SIZE, SIZE);
+    buffer = { image, words: new Uint32Array(image.data.buffer) };
+    buffers.set(ctx, buffer);
+  }
+  for (let i = 0; i < FIELD; i++) buffer.words[i] = rgba[pixels[i]];
+  ctx.putImageData(buffer.image, 0, 0);
+  return { frameMs: performance.now() - started };
+}
+
+// The graph can call this hook freely. Cels depend solely on the supplied state.
+function resetVfx() { strokes = new WeakMap(); }
+
+};
+
+// ---- dsp.js
+__mods["dsp.js"] = function (__exports, __def) {
+__def("rng", () => rng);
+__def("normalize", () => normalize);
+__def("synthCrescent", () => synthCrescent);
+__def("strokeSfxParams", () => strokeSfxParams);
+__def("synthStrokeBody", () => synthStrokeBody);
+__def("synthTraitLayer", () => synthTraitLayer);
+__def("synthElementLayer", () => synthElementLayer);
+__def("synthBlip", () => synthBlip);
+__def("SR", () => SR);
+__def("STROKE_PATCH", () => STROKE_PATCH);
+// src/dsp.js — hand-written, seeded synthesis into Float32Arrays.
+//
+// Body dry sounds:
+//   * synthCrescent()        — the v1 「月牙斩」 dry patch, unchanged sample-for-sample.
+//   * synthStrokeBody(body)  — derived from the player's stroke: pen speed sets the
+//     whoosh pitch, stroke duration sets its length, the speed profile shapes the
+//     envelope, x position pans it, each sharp corner adds a hit, length deepens the crack.
+//     Fully determined by (points, t, seed, STROKE_PATCH) → share codes reproduce it.
+// Layers (traits / elements) are settings-driven and line up with the body's timing.
+
+const SR = 44100;
+/** Bump when the stroke synth changes; stored in share codes. */
+const STROKE_PATCH = 1;
+
+/* ------------------------------------------------------------------ utils */
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeSvf() {
+  let low = 0;
+  let band = 0;
+  return (input, fc, q) => {
+    const f = 2 * Math.sin((Math.PI * Math.min(fc, SR / 6)) / SR);
+    low += f * band;
+    const high = input - low - q * band;
+    band += f * high;
+    return { lp: low, bp: band, hp: high };
+  };
+}
+
+function stereo(seconds) {
+  const n = Math.ceil(seconds * SR);
+  return [new Float32Array(n), new Float32Array(n)];
+}
+
+function normalize(chs, peak = 0.9) {
+  let m = 0;
+  for (const ch of chs) for (let i = 0; i < ch.length; i++) m = Math.max(m, Math.abs(ch[i]));
+  if (m < 1e-6) return chs;
+  const k = peak / m;
+  for (const ch of chs) for (let i = 0; i < ch.length; i++) ch[i] *= k;
+  return chs;
+}
+
+function addPan(chs, i, v, pan) {
+  if (i < 0 || i >= chs[0].length) return;
+  const a = ((Math.max(-1, Math.min(1, pan)) + 1) * Math.PI) / 4;
+  chs[0][i] += v * Math.cos(a);
+  chs[1][i] += v * Math.sin(a);
+}
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+/* ------------------------------------------------- 月牙斩 (v1 dry, verbatim) */
+
+const CRESCENT_TIMING = { swishes: [0.0, 0.15, 0.3], crack: 0.5, length: 1.25 };
+
+function swish(chs, rand, t0, dur, f0, f1, gain, pan0, pan1) {
+  const svf = makeSvf();
+  const s0 = Math.floor(t0 * SR);
+  const n = Math.floor(dur * SR);
+  let ph = 0;
+  for (let k = 0; k < n && s0 + k < chs[0].length; k++) {
+    const x = k / n;
+    const env = x < 0.22 ? Math.pow(x / 0.22, 2) : Math.exp(-(x - 0.22) * 6.5);
+    const fc = f0 * Math.pow(f1 / f0, x);
+    const { bp, hp } = svf(rand() * 2 - 1, fc, 0.55);
+    ph += (2 * Math.PI * fc * 1.9) / SR;
+    const zing = Math.sin(ph) * 0.05 * env;
+    addPan(chs, s0 + k, (bp * 0.9 + hp * 0.12 + zing) * env * gain, pan0 + (pan1 - pan0) * x);
+  }
+}
+
+function crack(chs, rand, t0, depth = 1) {
+  const s0 = Math.floor(t0 * SR);
+  const svf = makeSvf();
+  const svf2 = makeSvf();
+  let ph = 0;
+  let gate = 1;
+  const n = Math.floor(0.7 * SR);
+  for (let k = 0; k < n && s0 + k < chs[0].length; k++) {
+    const t = k / SR;
+    const click = k < 220 ? (rand() * 2 - 1) * Math.exp(-k / 40) * 1.4 : 0;
+    const f = (38 + 90 * Math.exp(-t * 22)) * depth;
+    ph += (2 * Math.PI * f) / SR;
+    const thump = Math.tanh(Math.sin(ph) * 2.2) * Math.exp(-t * 7.5) * 0.85;
+    if (k % 180 === 0) gate = rand() < 0.55 ? 1 : 0.15;
+    const tear = svf(rand() * 2 - 1, 1500 + 900 * Math.exp(-t * 4), 0.4).bp * gate * Math.exp(-t * 5.5) * 1.1;
+    const air = svf2(rand() * 2 - 1, 5200, 0.7).bp * Math.exp(-t * 9) * 0.5;
+    const pan = Math.sin(t * 30) * 0.25 * Math.exp(-t * 3);
+    addPan(chs, s0 + k, click + thump + tear + air, pan);
+  }
+}
+
+function synthCrescent() {
+  const rand = rng(0x51a5);
+  const chs = stereo(CRESCENT_TIMING.length);
+  const [a, b, c] = CRESCENT_TIMING.swishes;
+  swish(chs, rand, a, 0.2, 700, 4200, 0.85, -0.6, 0.2);
+  swish(chs, rand, b, 0.2, 900, 5200, 0.95, 0.6, -0.2);
+  swish(chs, rand, c, 0.26, 600, 6400, 1.15, -0.4, 0.5);
+  crack(chs, rand, CRESCENT_TIMING.crack);
+  return {
+    chs: normalize(chs, 0.92),
+    timing: { hits: [...CRESCENT_TIMING.swishes.map((s) => s + 0.12), CRESCENT_TIMING.crack], crack: CRESCENT_TIMING.crack, length: CRESCENT_TIMING.length },
+    params: { patch: 'crescent-v1' }
+  };
+}
+
+/* ------------------------------------------------------ stroke → dry SFX */
+
+/**
+ * @param {{ points: {x,y,t}[], seed: number, sfx: { lengthPx, durationMs, meanSpeedPxPerSec, corners: {t, angleDeg}[] } }} body
+ */
+function strokeSfxParams(body) {
+  const D = Math.max(1, body.sfx?.durationMs ?? body.points.at(-1).t);
+  const L = body.sfx?.lengthPx ?? 60;
+  const v = (body.sfx?.meanSpeedPxPerSec ?? (1000 * L) / D) / 1000; // px per ms
+  const speedNorm = clamp01(Math.log(Math.max(1e-4, v) / 0.04) / Math.log(50));
+  const swing = Math.min(1.2, Math.max(0.12, 0.1 + (D / 1000) * 0.5));
+  const f0 = 280 + 700 * speedNorm;
+  const f1 = f0 * (2.2 + 2.6 * speedNorm);
+  const corners = (body.sfx?.corners ?? []).slice(0, 6).map((c) => ({ at: (c.t / D) * swing, angleDeg: c.angleDeg }));
+  const depth = 0.6 + 0.8 * (1 - Math.min(L, 300) / 300);
+  return { patch: STROKE_PATCH, seed: body.seed >>> 0, durationMs: D, lengthPx: L, speedNorm: round3(speedNorm), swing: round3(swing), f0: round3(f0), f1: round3(f1), corners, depth: round3(depth) };
+}
+
+function synthStrokeBody(body) {
+  const P = strokeSfxParams(body);
+  const rand = rng(P.seed ^ 0x9e3779b9);
+  const pts = body.points;
+  const D = P.durationMs;
+  const length = P.swing + 0.75;
+  const chs = stereo(length);
+
+  // local speed per point (px/ms), smoothed, normalized to the peak
+  const sp = pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 2)], b = pts[Math.min(pts.length - 1, i + 2)];
+    return Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, b.t - a.t);
+  });
+  const peak = Math.max(...sp, 1e-6);
+  let idx = 0;
+  const svf = makeSvf();
+  const svfAir = makeSvf();
+  let ph = 0;
+  const n = Math.floor(P.swing * SR);
+  for (let k = 0; k < n; k++) {
+    const x = k / n;
+    const tau = x * D;
+    while (idx < pts.length - 2 && pts[idx + 1].t < tau) idx++;
+    const a = pts[idx], b = pts[idx + 1] ?? a;
+    const f = b.t > a.t ? clamp01((tau - a.t) / (b.t - a.t)) : 0;
+    const local = (sp[idx] * (1 - f) + (sp[idx + 1] ?? sp[idx]) * f) / peak;
+    const px = a.x + (b.x - a.x) * f;
+    const shape = x < 0.12 ? Math.pow(x / 0.12, 1.6) : 1 - 0.35 * ((x - 0.12) / 0.88);
+    const env = shape * (0.25 + 0.75 * Math.pow(local, 0.7));
+    const fc = P.f0 + (P.f1 - P.f0) * (0.35 * Math.pow(x, 0.6) + 0.65 * local);
+    const { bp, hp } = svf(rand() * 2 - 1, fc, 0.5);
+    const rumble = P.speedNorm < 0.45 ? svfAir(rand() * 2 - 1, 180 + 220 * local, 0.9).lp * (0.45 - P.speedNorm) * 2.2 : 0;
+    ph += (2 * Math.PI * fc * 1.6) / SR;
+    const zing = Math.sin(ph) * 0.06 * env * (0.4 + P.speedNorm);
+    addPan(chs, k, (bp * 0.95 + hp * 0.1 + zing + rumble) * env, ((px - 64) / 64) * 0.8);
+  }
+  // a short tail so the whoosh doesn't stop dead
+  const tail = Math.floor(0.08 * SR);
+  for (let k = 0; k < tail; k++) {
+    const v = svf(rand() * 2 - 1, P.f1, 0.5).bp * 0.65 * Math.exp(-k / (tail / 4));
+    addPan(chs, n + k, v, 0);
+  }
+  // corner hits: metallic ticks
+  for (const c of P.corners) {
+    const s0 = Math.floor(c.at * SR);
+    const g = 0.45 + (Math.min(180, c.angleDeg) / 180) * 0.5;
+    const fr = 900 + c.angleDeg * 7;
+    const tick = makeSvf();
+    for (let k = 0; k < 0.09 * SR; k++) {
+      const t = k / SR;
+      const v = (tick(rand() * 2 - 1, 2600, 0.3).bp * Math.exp(-k / 120) + Math.sin(2 * Math.PI * fr * t) * Math.exp(-t * 45) * 0.6) * g;
+      addPan(chs, s0 + k, v, (rand() - 0.5) * 0.6);
+    }
+  }
+  crack(chs, rand, P.swing, P.depth);
+  return {
+    chs: normalize(chs, 0.92),
+    timing: { hits: [...P.corners.map((c) => c.at), P.swing], crack: P.swing, length },
+    params: P
+  };
+}
+
+/* ----------------------------------------------------------- trait layers */
+
+/**
+ * @param {string} type   trait id
+ * @param {object} dials  normalized 0..1 dial values { key: u }
+ * @param {{ hits:number[], crack:number, length:number }} timing
+ * @param {Float32Array} bodyMono  read-only copy source for echoes
+ */
+function synthTraitLayer(type, dials, timing, bodyMono) {
+  const T = timing;
+  if (type === 'afterimage') {
+    const count = Math.max(0, Math.round(dials.count ?? 3));
+    const chs = stereo(T.length + 0.1 + count * 0.12);
+    const step = 0.045 + 0.09 * (dials.spread ?? 0.5);
+    for (let k = 1; k <= count; k++) {
+      const off = Math.floor(k * step * SR);
+      const g = 0.55 * Math.pow(0.7, k - 1);
+      const pan = k % 2 ? 0.85 : -0.85;
+      let lp = 0;
+      for (let i = 0; i < bodyMono.length; i++) {
+        lp += (bodyMono[i] - lp) * (0.3 - Math.min(0.2, k * 0.025));
+        addPan(chs, i + off, lp * g, pan);
+      }
+    }
+    return normalize(chs, 0.5);
+  }
+  if (type === 'glitch-tear') {
+    const s = dials.strength ?? 0.5;
+    const rand = rng(0x6117c);
+    const chs = stereo(T.length);
+    const blips = Math.round(3 + 12 * s);
+    for (let b = 0; b < blips; b++) {
+      const t0 = rand() * (T.crack + 0.25);
+      const s0 = Math.floor(t0 * SR);
+      const len = Math.floor((0.015 + rand() * 0.03) * SR);
+      const freq = 160 + rand() * 1500;
+      const hold = 2 + Math.floor(rand() * (4 + 14 * s));
+      const pan = rand() * 2 - 1;
+      const reps = 1 + Math.floor(rand() * (1 + 3 * s));
+      let held = 0;
+      for (let r = 0; r < reps; r++) {
+        for (let k = 0; k < len; k++) {
+          if (k % hold === 0) {
+            const sq = Math.sin((2 * Math.PI * freq * k) / SR) > 0 ? 1 : -1;
+            const bits = 2 + Math.round((1 - s) * 4);
+            held = Math.round((sq * 0.6 + (rand() * 2 - 1) * 0.4) * bits) / bits;
+          }
+          addPan(chs, s0 + r * len + k, held * (1 - k / len) * (1 - r * 0.2), pan);
+        }
+      }
+    }
+    return normalize(chs, 0.3 + 0.2 * s);
+  }
+  if (type === 'impact-frame') {
+    const u = dials.timing ?? 0.5;
+    const rand = rng(0x1a9ac7);
+    const hit = Math.max(0.12, T.crack + (u - 0.4) * 0.5);
+    const chs = stereo(Math.max(T.length, hit + 0.8));
+    const svf = makeSvf();
+    const suck0 = Math.max(0, hit - 0.22), suck1 = hit - 0.025;
+    for (let i = Math.floor(suck0 * SR); i < Math.floor(suck1 * SR); i++) {
+      const x = (i / SR - suck0) / (suck1 - suck0);
+      addPan(chs, i, svf(rand() * 2 - 1, 300 + 3000 * x * x, 0.6).bp * Math.pow(x, 3) * 0.9, 0);
+    }
+    let ph = 0;
+    const s0 = Math.floor(hit * SR);
+    for (let k = 0; k < 0.75 * SR; k++) {
+      const t = k / SR;
+      ph += (2 * Math.PI * (32 + 70 * Math.exp(-t * 14))) / SR;
+      const boom = Math.tanh(Math.sin(ph) * 4) * Math.exp(-t * 4.2);
+      const snap = k < 400 ? (rand() * 2 - 1) * Math.exp(-k / 60) : 0;
+      addPan(chs, s0 + k, boom * 0.9 + snap, 0);
+    }
+    return normalize(chs, 0.7);
+  }
+  if (type === 'cross-flare') {
+    const count = Math.max(0, Math.round(dials.count ?? 4));
+    const rand = rng(0xf1a4e);
+    const chs = stereo(T.length + 0.6);
+    const partials = [1760, 2637 * 1.007, 3520 * 0.993, 4699, 6272 * 1.01, 7040 * 0.996, 8372, 9397];
+    const s0 = Math.floor((T.crack + 0.01) * SR);
+    const use = partials.slice(0, Math.max(2, Math.min(8, count + 1)));
+    for (let k = 0; s0 + k < chs[0].length; k++) {
+      const t = k / SR;
+      let v = 0;
+      use.forEach((f, i) => (v += Math.sin(2 * Math.PI * f * t) * (0.5 / (1 + i * 0.4)) * Math.exp(-t * (3 + i * 1.5))));
+      addPan(chs, s0 + k, v * Math.min(1, k / 90) * 0.8, Math.sin(t * 9) * 0.5);
+    }
+    for (let g = 0; g < count; g++) {
+      const t0 = rand() * (T.crack + 0.3);
+      const f = 5000 + rand() * 3000;
+      const p = rand() * 2 - 1;
+      for (let k = 0; k < 0.08 * SR; k++) {
+        const t = k / SR;
+        addPan(chs, Math.floor(t0 * SR) + k, Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 50) * 0.35, p);
+      }
+    }
+    return normalize(chs, 0.42);
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------- element layers */
+
+/** @param {{ colors: string[], behavior: string, amount: number }} el */
+function synthElementLayer(el, timing) {
+  const T = timing;
+  const amt = el.amount ?? 0.5;
+  // warm hues pitch the layer down, cool hues up — gives fusions their own colour
+  const [r, , b] = [1, 3, 5].map((i) => parseInt(el.colors[1].slice(i, i + 2), 16));
+  const tilt = (b - r) / 255; // -1 warm … +1 cool
+  const rand = rng(0xe1e + Math.round(amt * 100) + (el.behavior.charCodeAt(0) << 8));
+  const chs = stereo(T.length + 0.4);
+  const n = chs[0].length;
+  const svf = makeSvf();
+  const envAt = (t) => {
+    let e = 0;
+    for (const h of T.hits) if (t > h - 0.1) e = Math.max(e, Math.exp(-Math.max(0, t - h) * 4) * 0.55);
+    if (t > T.crack) e = Math.max(e, Math.exp(-(t - T.crack) * (3.4 - amt * 1.4)));
+    return e;
+  };
+  if (el.behavior === 'ember') {
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      const e = envAt(t);
+      addPan(chs, i, svf(rand() * 2 - 1, (240 + 600 * e) * (1 + tilt * 0.3), 0.8).lp * e * 1.6, Math.sin(t * 5) * 0.3);
+    }
+    const count = Math.round(30 + 90 * amt);
+    for (let c = 0; c < count; c++) {
+      const s0 = Math.floor((0.03 + rand() * (T.length - 0.03)) * SR);
+      const amp = 0.25 + rand() * 0.6, pan = rand() * 2 - 1, decay = 30 + rand() * 80;
+      for (let k = 0; k < 600; k++) addPan(chs, s0 + k, (rand() * 2 - 1) * amp * Math.exp(-k / decay), pan);
+    }
+  } else if (el.behavior === 'shard') {
+    const count = Math.round(10 + 26 * amt);
+    for (let c = 0; c < count; c++) {
+      const t0 = T.hits[c % T.hits.length] + rand() * 0.5;
+      const f = (2400 + rand() * 3600) * (1 + tilt * 0.15);
+      const s0 = Math.floor(t0 * SR), pan = rand() * 2 - 1, g = 0.2 + rand() * 0.35;
+      for (let k = 0; k < 0.12 * SR; k++) {
+        const t = k / SR;
+        addPan(chs, s0 + k, (Math.sin(2 * Math.PI * f * t * (1 - t * 0.8)) + 0.4 * Math.sin(2 * Math.PI * f * 2.76 * t)) * Math.exp(-t * 38) * g, pan);
+      }
+    }
+    for (let i = 0; i < n; i++) addPan(chs, i, svf(rand() * 2 - 1, 7000, 0.6).bp * envAt(i / SR) * 0.35, 0);
+  } else if (el.behavior === 'arc') {
+    const zaps = Math.round(5 + 14 * amt);
+    for (let z = 0; z < zaps; z++) {
+      const t0 = Math.max(0, T.hits[z % T.hits.length] - 0.05 + rand() * 0.35);
+      const len = Math.floor((0.03 + rand() * 0.08) * SR);
+      const f = (70 + rand() * 90) * (1 + tilt * 0.2);
+      const s0 = Math.floor(t0 * SR), pan = rand() * 2 - 1;
+      let ph = 0;
+      for (let k = 0; k < len; k++) {
+        ph += f / SR;
+        const saw = (ph % 1) * 2 - 1;
+        const crackle = rand() < 0.08 ? (rand() * 2 - 1) * 1.2 : 0;
+        addPan(chs, s0 + k, (Math.tanh(saw * 3) * 0.55 + crackle) * (1 - k / len), pan);
+      }
+    }
+  } else {
+    // spore: bubbling bloops + a murky low bed
+    const count = Math.round(14 + 30 * amt);
+    for (let c = 0; c < count; c++) {
+      const s0 = Math.floor((0.02 + rand() * (T.length - 0.1)) * SR);
+      const f0 = (180 + rand() * 260) * (1 + tilt * 0.2), pan = rand() * 2 - 1, dur = 0.04 + rand() * 0.05;
+      let ph = 0;
+      for (let k = 0; k < dur * SR; k++) {
+        const x = k / (dur * SR);
+        ph += (2 * Math.PI * f0 * (1 + 1.6 * x)) / SR;
+        addPan(chs, s0 + k, Math.sin(ph) * Math.sin(Math.PI * x) * 0.5, pan);
+      }
+    }
+    for (let i = 0; i < n; i++) addPan(chs, i, svf(rand() * 2 - 1, 140, 0.9).lp * envAt(i / SR) * 1.4, 0);
+  }
+  return normalize(chs, 0.45);
+}
+
+/** Short stinger when a wire lands or an element is fused. */
+function synthBlip(kind) {
+  const chs = stereo(kind === 'fuse' ? 0.5 : 0.22);
+  let ph = 0;
+  for (let i = 0; i < chs[0].length; i++) {
+    const t = i / SR;
+    const base = kind === 'fuse' ? 330 : kind === 'warm' ? 520 : 880;
+    const f = base * (1 + (kind === 'fuse' ? 2.5 : 1.2) * t * 4);
+    ph += (2 * Math.PI * f) / SR;
+    const decay = kind === 'fuse' ? 8 : 22;
+    addPan(chs, i, Math.sin(ph) * Math.exp(-t * decay) * 0.5 + Math.sin(ph * 2.01) * Math.exp(-t * 30) * 0.2, 0);
+  }
+  return chs;
+}
+
+function round3(v) {
+  return Math.round(v * 1000) / 1000;
+}
+
+};
+
+// ---- audio.js
+__mods["audio.js"] = function (__exports, __def) {
+__def("checksum", () => checksum);
+__def("AudioEngine", () => AudioEngine);
+// src/audio.js — WebAudio engine for 一笔成技.
+//
+// Locking rule (per body): each body's dry sound is synthesized ONCE into one
+// AudioBuffer the first time that body exists, cached by body key, and never
+// rebuilt, retuned or written to again. Traits / elements only ever add layers
+// on a separate bus. The AudioContext unlocks on the first pointerdown.
+
+const { SR, synthCrescent, synthStrokeBody, synthTraitLayer, synthElementLayer, synthBlip } = __req("dsp.js");
+
+function toBuffer(chs) {
+  const buf = new AudioBuffer({ length: chs[0].length, numberOfChannels: chs.length, sampleRate: SR });
+  chs.forEach((d, c) => buf.copyToChannel(d, c));
+  return buf;
+}
+
+function checksum(buf) {
+  let h = 0x811c9dc5;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i += 7) {
+      h ^= Math.round(d[i] * 32767) & 0xffff;
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+  }
+  return `${buf.length.toString(16)}-${h.toString(16).padStart(8, '0')}`;
+}
+
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.bodies = new Map(); // key → { key, buffer, checksum, timing, params, mono }
+    this.layers = new Map(); // key → AudioBuffer
+    this.current = null;
+    this.lastPlay = null;
+    this.playCount = 0;
+    this.listeners = new Set();
+    this.blips = { cool: toBuffer(synthBlip('cool')), warm: toBuffer(synthBlip('warm')), fuse: toBuffer(synthBlip('fuse')) };
+  }
+
+  /* ------------------------------------------------------------ bodies */
+
+  /**
+   * Lock (or fetch the already-locked) dry sound for a body and make it current.
+   * @param {string} key  stable identity of the body's sound inputs
+   * @param {() => {chs, timing, params}} synth
+   */
+  lockBody(key, synth) {
+    let entry = this.bodies.get(key);
+    if (!entry) {
+      const out = synth();
+      const buffer = toBuffer(out.chs);
+      entry = Object.freeze({ key, buffer, checksum: checksum(buffer), timing: out.timing, params: out.params, mono: buffer.getChannelData(0).slice() });
+      this.bodies.set(key, entry);
+    }
+    this.current = entry;
+    this._emit();
+    return entry;
+  }
+
+  lockCrescent() {
+    return this.lockBody('preset:crescent', synthCrescent);
+  }
+
+  lockStroke(key, body) {
+    return this.lockBody(key, () => synthStrokeBody(body));
+  }
+
+  clearCurrent() {
+    this.current = null;
+    this._emit();
+  }
+
+  get bodyBuffer() {
+    return this.current?.buffer ?? null;
+  }
+
+  verifyChecksum() {
+    return this.current ? checksum(this.current.buffer) : null;
+  }
+
+  /* ------------------------------------------------------------ layers */
+
+  traitLayer(type, dials) {
+    const body = this.current;
+    if (!body) return null;
+    const key = `t:${type}:${JSON.stringify(dials)}:${body.key}`;
+    if (!this.layers.has(key)) {
+      const chs = synthTraitLayer(type, dials, body.timing, body.mono);
+      if (!chs) return null;
+      this.layers.set(key, toBuffer(chs));
+    }
+    return { key, buffer: this.layers.get(key) };
+  }
+
+  elementLayer(el) {
+    const body = this.current;
+    if (!body) return null;
+    const key = `e:${el.colors.join('')}:${el.behavior}:${el.amount}:${body.key}`;
+    if (!this.layers.has(key)) this.layers.set(key, toBuffer(synthElementLayer(el, body.timing)));
+    return { key, buffer: this.layers.get(key) };
+  }
+
+  /* ----------------------------------------------------------- context */
+
+  get unlocked() {
+    return !!this.ctx && this.ctx.state === 'running';
+  }
+  get state() {
+    return this.ctx ? this.ctx.state : 'none';
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+  }
+  _emit() {
+    for (const fn of this.listeners) fn(this);
+  }
+
+  _build() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = (this.ctx = new Ctx({ latencyHint: 'interactive' }));
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.ratio.value = 4;
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.85;
+    this.bodyBus = ctx.createGain();
+    this.fxBus = ctx.createGain();
+    this.fxBus.gain.value = 0.75;
+    this.bodyBus.connect(this.master);
+    this.fxBus.connect(this.master);
+    this.master.connect(comp).connect(ctx.destination);
+    ctx.addEventListener('statechange', () => this._emit());
+  }
+
+  async unlock() {
+    try {
+      if (!this.ctx) this._build();
+      if (this.ctx && this.ctx.state !== 'running') await this.ctx.resume();
+    } catch (err) {
+      console.warn('[一笔成技] audio unlock failed', err);
+    }
+    this._emit();
+    return this.unlocked;
+  }
+
+  installUnlock(target = window) {
+    const events = ['pointerdown', 'click', 'touchstart', 'keydown'];
+    const handler = () =>
+      this.unlock().then((ok) => {
+        if (ok) events.forEach((e) => target.removeEventListener(e, handler, true));
+      });
+    events.forEach((e) => target.addEventListener(e, handler, { capture: true, passive: true }));
+  }
+
+  /**
+   * Play the current body's locked dry buffer plus layers.
+   * @param {{key:string, buffer:AudioBuffer}[]} layers
+   */
+  play(layers = [], reason = 'play') {
+    const body = this.current;
+    const info = { at: performance.now(), reason, bodyKey: body?.key ?? null, bodyBuffer: body?.buffer ?? null, layers: layers.map((l) => l.key), audible: false };
+    this.lastPlay = info;
+    this.playCount++;
+    if (!body || !this.unlocked) return info;
+    const when = this.ctx.currentTime + 0.01;
+    const src = this.ctx.createBufferSource();
+    src.buffer = body.buffer;
+    src.connect(this.bodyBus);
+    src.start(when);
+    for (const l of layers) {
+      const s = this.ctx.createBufferSource();
+      s.buffer = l.buffer;
+      s.connect(this.fxBus);
+      s.start(when);
+    }
+    info.audible = true;
+    return info;
+  }
+
+  blip(kind = 'cool') {
+    if (!this.unlocked) return;
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.blips[kind] ?? this.blips.cool;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.35;
+    s.connect(g).connect(this.fxBus);
+    s.start();
+  }
+
+  /** Peaks of the current body's dry signal for the waveform. */
+  bodyPeaks(bins) {
+    const out = new Float32Array(bins);
+    const buf = this.current?.buffer;
+    if (!buf) return out;
+    const a = buf.getChannelData(0), b = buf.getChannelData(1);
+    const step = a.length / bins;
+    for (let i = 0; i < bins; i++) {
+      let m = 0;
+      for (let k = Math.floor(i * step); k < Math.floor((i + 1) * step); k++) m = Math.max(m, Math.abs(a[k]), Math.abs(b[k]));
+      out[i] = m;
+    }
+    return out;
+  }
+}
+
+};
+
+// ---- graph.js
+__mods["graph.js"] = function (__exports, __def) {
+__def("GraphModel", () => GraphModel);
+__def("GraphView", () => GraphView);
+// src/graph.js — 元素 → 特性 → 主体 graph for 一笔成技.
+//
+// GraphModel: nodes + connections + wiring rules
+//   element → trait   style that trait (one element per trait)
+//   element → body    试色: recolour the whole attack (one tint)
+//   trait   → body    add the trait (many, in connection order)
+//   element → element is not a wire: the app turns it into 炼成 (fusion).
+// GraphView: glowing SVG bezier wires and pointer wiring (mouse / pen / touch):
+//   drag from a card or its port and drop on a target · tap source then tap target
+//   · drag out of an input port to pick a wire up · click a wire to cut it.
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+class GraphModel {
+  constructor(bodyId = 'body') {
+    this.bodyId = bodyId;
+    this.nodes = new Map([[bodyId, { id: bodyId, kind: 'body' }]]);
+    this.connections = [];
+    this.listeners = new Set();
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+  }
+  _emit(ev) {
+    for (const fn of this.listeners) fn(ev);
+  }
+
+  resolve(id) {
+    if (id === 'node-body') return this.bodyId;
+    if (typeof id === 'string' && id.startsWith('node-') && this.nodes.has(id.slice(5))) return id.slice(5);
+    return id;
+  }
+  kindOf(id) {
+    return this.nodes.get(this.resolve(id))?.kind ?? null;
+  }
+  has(id) {
+    return this.nodes.has(this.resolve(id));
+  }
+
+  addNode(node) {
+    this.nodes.set(node.id, node);
+    this._emit({ type: 'nodes' });
+  }
+  removeNode(id) {
+    id = this.resolve(id);
+    if (!this.nodes.has(id) || id === this.bodyId) return;
+    this.connections = this.connections.filter((c) => c.from !== id && c.to !== id);
+    this.nodes.delete(id);
+    this._emit({ type: 'disconnect' });
+  }
+
+  check(fromId, toId) {
+    const from = this.nodes.get(this.resolve(fromId));
+    const to = this.nodes.get(this.resolve(toId));
+    if (!from || !to) return '节点不存在';
+    if (from === to) return '不能连接到自身';
+    if (from.kind === 'element' && (to.kind === 'trait' || to.kind === 'body')) return null;
+    if (from.kind === 'trait' && to.kind === 'body') return null;
+    if (from.kind === 'element' && to.kind === 'element') return null; // fusion (handled by the app)
+    if (from.kind === 'trait' && to.kind === 'trait') return '特性只能接入主体';
+    if (from.kind === 'body') return '主体是终点，请从元素或特性拖出';
+    return '这两个节点不能连接';
+  }
+
+  isConnected(f, t) {
+    f = this.resolve(f);
+    t = this.resolve(t);
+    return this.connections.some((c) => c.from === f && c.to === t);
+  }
+
+  connect(fromId, toId) {
+    const from = this.resolve(fromId);
+    const to = this.resolve(toId);
+    const reason = this.check(from, to);
+    if (reason) return { ok: false, reason };
+    if (this.kindOf(from) === 'element' && this.kindOf(to) === 'element') return { ok: false, reason: '元素互拖请用炼成' };
+    if (this.isConnected(from, to)) return { ok: true, already: true, from, to };
+    if (this.kindOf(from) === 'element') {
+      // one element per trait, one tint on the body
+      this.connections = this.connections.filter((c) => !(c.to === to && this.kindOf(c.from) === 'element'));
+    }
+    this.connections.push({ from, to });
+    this._emit({ type: 'connect', from, to });
+    return { ok: true, from, to };
+  }
+
+  disconnect(fromId, toId) {
+    const from = this.resolve(fromId);
+    const to = toId == null ? null : this.resolve(toId);
+    const before = this.connections.length;
+    this.connections = this.connections.filter((c) => (to == null ? c.from !== from && c.to !== from : !(c.from === from && c.to === to)));
+    const removed = before - this.connections.length;
+    if (removed) this._emit({ type: 'disconnect', from, to });
+    return { ok: removed > 0, removed };
+  }
+
+  clear() {
+    if (!this.connections.length) return;
+    this.connections = [];
+    this._emit({ type: 'disconnect' });
+  }
+
+  /** Replace all connections at once (share import) with one change event. */
+  setConnections(list) {
+    this.connections = list.filter((c) => this.has(c.from) && this.has(c.to)).map((c) => ({ from: c.from, to: c.to }));
+    this._emit({ type: 'reset' });
+  }
+
+  elementOf(nodeId) {
+    const c = this.connections.find((c) => c.to === nodeId && this.kindOf(c.from) === 'element');
+    return c ? c.from : null;
+  }
+  tint() {
+    return this.elementOf(this.bodyId);
+  }
+  bodyTraits() {
+    return this.connections.filter((c) => c.to === this.bodyId && this.kindOf(c.from) === 'trait').map((c) => c.from);
+  }
+
+  toJSON() {
+    return {
+      nodes: [...this.nodes.values()].map(({ id, kind }) => ({ id, kind })),
+      connections: this.connections.map((c) => ({ ...c })),
+      tint: this.tint(),
+      bodyTraits: this.bodyTraits().map((id) => ({ id, element: this.elementOf(id) }))
+    };
+  }
+}
+
+function svg(tag, attrs = {}) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+}
+
+class GraphView {
+  /**
+   * @param {HTMLElement} root
+   * @param {GraphModel} model
+   * @param {{ bodyNode: HTMLElement, drop: (from:string,to:string)=>void, onReject?: (r:string)=>void,
+   *           onCut?: ()=>void, wireColor: (c:{from,to})=>string, nodeColor: (id:string)=>string }} opts
+   */
+  constructor(root, model, opts) {
+    this.root = root;
+    this.model = model;
+    this.opts = opts;
+    this.nodeEls = new Map([[model.bodyId, opts.bodyNode]]);
+    opts.bodyNode.dataset.node = model.bodyId;
+    opts.bodyNode.dataset.kind = 'body';
+
+    this.svg = svg('svg', { class: 'wires', 'aria-hidden': 'true' });
+    this.wireLayer = svg('g');
+    this.dragPath = svg('path', { class: 'wire-drag' });
+    this.svg.append(this.wireLayer, this.dragPath);
+    root.prepend(this.svg);
+    this.wireEls = new Map();
+    this.drag = null;
+    this.armed = null;
+
+    root.addEventListener('pointerdown', (e) => this._down(e));
+    root.addEventListener('pointermove', (e) => this._move(e));
+    root.addEventListener('pointerup', (e) => this._up(e));
+    root.addEventListener('pointercancel', () => this._clearDrag());
+    root.addEventListener('lostpointercapture', () => this.drag && this._clearDrag());
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && (this._clearDrag(), this._disarm()));
+    model.onChange(() => this.sync());
+  }
+
+  register(id, card) {
+    card.dataset.node = id;
+    this.nodeEls.set(id, card);
+  }
+  unregister(id) {
+    this.nodeEls.get(id)?.remove();
+    this.nodeEls.delete(id);
+  }
+
+  sync() {
+    const m = this.model;
+    for (const [id, card] of this.nodeEls) {
+      const outs = m.connections.some((c) => c.from === id);
+      const ins = m.connections.some((c) => c.to === id);
+      card.classList.toggle('is-linked', outs);
+      card.classList.toggle('has-input', ins);
+      card.querySelector(':scope > .port-out')?.classList.toggle('is-connected', outs);
+      card.querySelector(':scope > .port-in')?.classList.toggle('is-connected', ins);
+    }
+    this.drawWires();
+  }
+
+  /* ------------------------------------------------------------- wires */
+
+  _portCenter(id, dir) {
+    const card = this.nodeEls.get(id);
+    if (!card || !card.isConnected) return null;
+    const port = card.querySelector(dir === 'out' ? ':scope > .port-out' : ':scope > .port-in');
+    const r = (port ?? card).getBoundingClientRect();
+    const g = this.root.getBoundingClientRect();
+    let y = r.top + r.height / 2;
+    // keep wires attached to the visible part of a scrolled column
+    const scroller = card.closest('.col-scroll');
+    if (scroller) {
+      const s = scroller.getBoundingClientRect();
+      y = Math.min(s.bottom - 6, Math.max(s.top + 6, y));
+    }
+    return { x: r.left + r.width / 2 - g.left, y: y - g.top };
+  }
+
+  static bezier(a, b) {
+    const dx = Math.max(40, Math.abs(b.x - a.x) * 0.5);
+    return `M${a.x.toFixed(1)},${a.y.toFixed(1)} C${(a.x + dx).toFixed(1)},${a.y.toFixed(1)} ${(b.x - dx).toFixed(1)},${b.y.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`;
+  }
+
+  drawWires() {
+    const r = this.root.getBoundingClientRect();
+    this.svg.setAttribute('viewBox', `0 0 ${r.width.toFixed(0)} ${r.height.toFixed(0)}`);
+    const live = new Set();
+    for (const c of this.model.connections) {
+      const key = `${c.from}->${c.to}`;
+      const a = this._portCenter(c.from, 'out');
+      const b = this._portCenter(c.to, 'in');
+      if (!a || !b) continue;
+      live.add(key);
+      let w = this.wireEls.get(key);
+      if (!w) {
+        const g = svg('g', { class: 'wire', 'data-from': c.from, 'data-to': c.to });
+        const paths = ['wire-glow', 'wire-core', 'wire-flow', 'wire-hit'].map((cls) => svg('path', { class: cls }));
+        const title = svg('title');
+        title.textContent = '点击断开连线';
+        paths[3].append(title);
+        paths[3].addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.model.disconnect(c.from, c.to);
+          this.opts.onCut?.();
+        });
+        g.append(...paths);
+        this.wireLayer.append(g);
+        w = { g, paths, d: '' };
+        this.wireEls.set(key, w);
+      }
+      const d = GraphView.bezier(a, b);
+      if (d !== w.d) {
+        w.d = d;
+        for (const p of w.paths) p.setAttribute('d', d);
+      }
+      w.g.style.setProperty('--wc', this.opts.wireColor(c));
+      w.g.classList.toggle('is-tint', c.to === this.model.bodyId && this.model.kindOf(c.from) === 'element');
+    }
+    for (const [key, w] of this.wireEls) {
+      if (!live.has(key)) {
+        w.g.remove();
+        this.wireEls.delete(key);
+      }
+    }
+    if (this.drag?.moved) {
+      const a = this._portCenter(this.drag.from, 'out');
+      if (a) this.dragPath.setAttribute('d', GraphView.bezier(a, { x: this.drag.x, y: this.drag.y }));
+    }
+  }
+
+  /* ----------------------------------------------------- pointer wiring */
+
+  _nodeAt(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    const card = hit?.closest?.('[data-node]');
+    return card && this.root.contains(card) ? card.dataset.node : null;
+  }
+
+  _local(e) {
+    const g = this.root.getBoundingClientRect();
+    return { x: e.clientX - g.left, y: e.clientY - g.top };
+  }
+
+  _down(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest('button, a, input, select, textarea, label, .no-drag')) return;
+    const card = e.target.closest('[data-node]');
+    if (!card) return this._disarm();
+    const id = card.dataset.node;
+    const kind = this.model.kindOf(id);
+
+    if (this.armed && this.armed !== id && !this.model.check(this.armed, id)) {
+      e.preventDefault();
+      const from = this.armed;
+      this._disarm();
+      this.opts.drop(from, id);
+      return;
+    }
+    if (kind === 'body' && !e.target.closest('.port-in')) {
+      if (this.armed) this._disarm();
+      return; // the pad owns pointer input on the body
+    }
+
+    const port = e.target.closest('.port');
+    let from = null;
+    let pickedUp = false;
+    if (port?.dataset.dir === 'in') {
+      const last = [...this.model.connections].reverse().find((c) => c.to === id);
+      if (last) {
+        this.model.disconnect(last.from, last.to);
+        from = last.from;
+        pickedUp = true;
+      }
+    } else if (kind === 'element' || kind === 'trait') {
+      from = id;
+    }
+    if (!from) return;
+
+    e.preventDefault();
+    try {
+      this.root.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic */
+    }
+    const p = this._local(e);
+    this.drag = { from, pointerId: e.pointerId, x: p.x, y: p.y, sx: e.clientX, sy: e.clientY, moved: false, pickedUp };
+    this.nodeEls.get(from)?.classList.add('is-source');
+  }
+
+  _move(e) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const p = this._local(e);
+    d.x = p.x;
+    d.y = p.y;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) {
+      d.moved = true;
+      this.root.classList.add('is-wiring');
+      this._markTargets(d.from);
+      this.dragPath.style.setProperty('--wc', this.opts.nodeColor(d.from));
+      this._disarm();
+    }
+    if (d.moved) {
+      const over = this._nodeAt(e.clientX, e.clientY);
+      for (const [id, card] of this.nodeEls) card.classList.toggle('drop-hover', id === over && id !== d.from && !this.model.check(d.from, id));
+      this.drawWires();
+    }
+  }
+
+  _up(e) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const target = this._nodeAt(e.clientX, e.clientY);
+    this._clearDrag();
+    if (d.moved) {
+      if (target && target !== d.from) {
+        const reason = this.model.check(d.from, target);
+        if (reason) this.opts.onReject?.(reason);
+        else this.opts.drop(d.from, target);
+      } else if (d.pickedUp) this.opts.onCut?.();
+      return;
+    }
+    if (this.armed === d.from) this._disarm();
+    else this._arm(d.from);
+  }
+
+  _clearDrag() {
+    if (this.drag) this.nodeEls.get(this.drag.from)?.classList.remove('is-source');
+    this.drag = null;
+    this.dragPath.setAttribute('d', '');
+    this.root.classList.remove('is-wiring');
+    for (const card of this.nodeEls.values()) card.classList.remove('drop-ok', 'drop-hover');
+  }
+
+  _markTargets(from) {
+    for (const [id, card] of this.nodeEls) card.classList.toggle('drop-ok', id !== from && !this.model.check(from, id));
+  }
+
+  _arm(id) {
+    this._disarm();
+    this.armed = id;
+    this.nodeEls.get(id)?.classList.add('is-armed');
+    this._markTargets(id);
+    this.root.classList.add('is-armed');
+  }
+
+  _disarm() {
+    if (this.armed) this.nodeEls.get(this.armed)?.classList.remove('is-armed');
+    this.armed = null;
+    this.root.classList.remove('is-armed');
+    if (!this.drag) for (const card of this.nodeEls.values()) card.classList.remove('drop-ok');
+  }
+}
+
+};
+
+// ---- preview.js
+__mods["preview.js"] = function (__exports, __def) {
+__def("Preview", () => Preview);
+__def("SIZE", () => SIZE);
+// src/preview.js — the 128×128 pad/preview: draws strokes (画一笔), renders the
+// engine's attack every frame with a real measured ms, and draws the locked
+// dry waveform with a playhead.
+
+const { renderPreview, resetVfx, CYCLE_MS } = __req("vfx/index.js");
+
+const SIZE = 128;
+
+class Preview {
+  /**
+   * @param {{ wrap: HTMLElement, canvas: HTMLCanvasElement, ink: HTMLCanvasElement, waveCanvas: HTMLCanvasElement,
+   *           audio: import('./audio.js').AudioEngine, getState: () => object|null,
+   *           canDraw: () => boolean, onStroke: (raw:{x,y,t}[]) => void, onTap: () => void }} opts
+   */
+  constructor(opts) {
+    this.opts = opts;
+    this.canvas = opts.canvas;
+    this.canvas.width = this.canvas.height = SIZE;
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.ctx.imageSmoothingEnabled = false;
+    this.ink = opts.ink;
+    this.ink.width = this.ink.height = SIZE;
+    this.ictx = this.ink.getContext('2d');
+    this.wave = opts.waveCanvas;
+    this.wctx = this.wave.getContext('2d');
+
+    this.t0 = performance.now();
+    this.frozenAt = null;
+    this.lastFrameMs = 0;
+    this.lastVfxMs = 0;
+    this.avgFrameMs = 0;
+    this.frames = 0;
+    this.measured = 0;
+    this.errors = [];
+    this.accent = '#ff5a43';
+    this.playStart = -Infinity;
+    this.playDuration = 1000;
+    this.peaks = null;
+    this.peakKey = '';
+    this.onFrame = null;
+    this.stroke = null; // live pen capture
+    this.inkFade = 0;
+    this.penColor = '#f4f1ea';
+    this._bindPad();
+  }
+
+  setAccent(c) {
+    this.accent = c;
+  }
+
+  replay(durationMs) {
+    this.t0 = performance.now();
+    this.playStart = this.t0;
+    if (durationMs) this.playDuration = durationMs;
+  }
+
+  freeze(t) {
+    this.frozenAt = t;
+    this.renderOnce();
+  }
+  unfreeze() {
+    this.frozenAt = null;
+  }
+
+  graphChanged() {
+    try {
+      resetVfx?.();
+    } catch (err) {
+      this._error(err);
+    }
+  }
+
+  /** The state passed to the engine (null = blank pad). */
+  state() {
+    const s = this.opts.getState();
+    if (!s) return null;
+    return { ...s, timeMs: this.frozenAt ?? performance.now() - this.t0 };
+  }
+
+  renderOnce() {
+    const state = this.state();
+    const t = performance.now();
+    let res = null;
+    try {
+      res = renderPreview(this.ctx, state ?? { body: null, timeMs: 0 });
+    } catch (err) {
+      this._error(err);
+    }
+    const wall = performance.now() - t;
+    if (state) {
+      this.lastFrameMs = wall;
+      this.lastVfxMs = res && Number.isFinite(res.frameMs) ? res.frameMs : wall;
+      this.avgFrameMs = this.measured === 0 ? wall : this.avgFrameMs * 0.9 + wall * 0.1;
+      this.measured++;
+    }
+    this.frames++;
+    return wall;
+  }
+
+  _error(err) {
+    if (this.errors.length < 20) this.errors.push(String(err?.stack || err));
+    if (this.errors.length === 1) console.warn('[一笔成技] renderPreview threw:', err);
+  }
+
+  start() {
+    const tick = (now) => {
+      requestAnimationFrame(tick);
+      if (this.frozenAt == null) this.renderOnce();
+      this._fadeInk();
+      this.drawWave(now);
+      this.onFrame?.(now);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  get isPlaying() {
+    const p = (performance.now() - this.playStart) / this.playDuration;
+    return p >= 0 && p <= 1;
+  }
+
+  get cycleMs() {
+    return CYCLE_MS;
+  }
+
+  /* --------------------------------------------------------------- pad */
+
+  _toPad(e) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * SIZE, y: ((e.clientY - r.top) / r.height) * SIZE, t: e.timeStamp };
+  }
+
+  _bindPad() {
+    const wrap = this.opts.wrap;
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.target.closest('button, input, .no-pad')) return;
+      if (!this.opts.canDraw()) return;
+      e.preventDefault();
+      try {
+        wrap.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic */
+      }
+      this.stroke = { id: e.pointerId, pts: [this._toPad(e)], moved: false };
+      this.ictx.clearRect(0, 0, SIZE, SIZE);
+      this.inkFade = 0;
+      this.ink.style.opacity = '1';
+    });
+    wrap.addEventListener('pointermove', (e) => {
+      const s = this.stroke;
+      if (!s || e.pointerId !== s.id) return;
+      const evs = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+      for (const ev of evs.length ? evs : [e]) {
+        const p = this._toPad(ev);
+        const last = s.pts[s.pts.length - 1];
+        if (p.t < last.t) p.t = last.t;
+        this._inkLine(last, p);
+        s.pts.push(p);
+      }
+      const a = s.pts[0], b = s.pts[s.pts.length - 1];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > 3) s.moved = true;
+      wrap.classList.add('is-drawing');
+    });
+    const end = (e, cancelled) => {
+      const s = this.stroke;
+      if (!s || e.pointerId !== s.id) return;
+      this.stroke = null;
+      wrap.classList.remove('is-drawing');
+      if (cancelled) return this.ictx.clearRect(0, 0, SIZE, SIZE);
+      if (!s.moved) {
+        this.ictx.clearRect(0, 0, SIZE, SIZE);
+        this.opts.onTap();
+        return;
+      }
+      s.pts.push({ ...this._toPad(e), t: Math.max(e.timeStamp, s.pts[s.pts.length - 1].t) });
+      this.inkFade = performance.now();
+      this.opts.onStroke(s.pts.map((p) => ({ x: p.x, y: p.y, t: p.t })));
+    };
+    wrap.addEventListener('pointerup', (e) => end(e, false));
+    wrap.addEventListener('pointercancel', (e) => end(e, true));
+  }
+
+  /** Pixel ink while drawing (2px brush, Bresenham). */
+  _inkLine(a, b) {
+    const c = this.ictx;
+    c.fillStyle = this.penColor;
+    let x0 = Math.floor(a.x), y0 = Math.floor(a.y);
+    const x1 = Math.floor(b.x), y1 = Math.floor(b.y);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let guard = 0; guard < 512; guard++) {
+      c.fillRect(x0, y0, 2, 2);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        x0 += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        y0 += sy;
+      }
+    }
+  }
+
+  _fadeInk() {
+    if (!this.inkFade) return;
+    const k = 1 - (performance.now() - this.inkFade) / 380;
+    if (k <= 0) {
+      this.ictx.clearRect(0, 0, SIZE, SIZE);
+      this.ink.style.opacity = '1';
+      this.inkFade = 0;
+    } else this.ink.style.opacity = k.toFixed(2);
+  }
+
+  /* ---------------------------------------------------------- waveform */
+
+  drawWave(now) {
+    const c = this.wave;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(c.clientWidth * dpr));
+    const h = Math.max(1, Math.round(c.clientHeight * dpr));
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    const bar = Math.max(2, Math.round(3 * dpr));
+    const bins = Math.floor(w / bar);
+    const key = `${this.opts.audio.current?.key ?? 'none'}:${bins}`;
+    if (key !== this.peakKey) {
+      this.peaks = this.opts.audio.bodyPeaks(bins);
+      this.peakKey = key;
+    }
+    const ctx = this.wctx;
+    ctx.clearRect(0, 0, w, h);
+    const p = (now - this.playStart) / this.playDuration;
+    const playing = p >= 0 && p <= 1;
+    const head = playing ? p * w : -1;
+    const mid = h / 2;
+    for (let i = 0; i < bins; i++) {
+      const x = i * bar;
+      const amp = Math.max(0.03, Math.pow(this.peaks[i], 0.6));
+      const bh = Math.max(dpr, amp * h * 0.46);
+      ctx.globalAlpha = playing && x < head ? 1 : 0.55;
+      ctx.fillStyle = this.accent;
+      ctx.fillRect(x, mid - bh, bar - Math.max(1, Math.round(dpr)), bh * 2);
+    }
+    ctx.globalAlpha = 1;
+    if (playing) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(Math.round(head), 2, Math.max(2, dpr * 1.5), h - 4);
+    }
+  }
+}
+
+};
+
+// ---- stroke.js
+__mods["stroke.js"] = function (__exports, __def) {
+__def("cleanStroke", () => cleanStroke);
+__def("analyzeStroke", () => analyzeStroke);
+__def("strokeName", () => strokeName);
+__def("rng", () => rng);
+__def("mutateStroke", () => mutateStroke);
+__def("hashOf", () => hashOf);
+__def("randomSeed", () => randomSeed);
+__def("PAD", () => PAD);
+__def("TEMPO_LABEL", () => TEMPO_LABEL);
+// src/stroke.js — 画一笔: turn raw pointer samples into a clean, timed stroke.
+//
+// Pipeline (all in 128×128 pad space):
+//   raw {x,y,t} → drop jitter → smooth (timing kept) → resample by arc length
+//   → fit inside the pad (and scale tiny scribbles up) → quantize.
+// Quantized output (x,y on a 1/4 px grid, t in whole ms from pen-down) is what
+// the engine renders, what the dry SFX is synthesized from, and what a share
+// code stores — so a restored stroke is bit-identical.
+
+const PAD = 128;
+const MARGIN = 10; // keep clear of the edges (engine fits to 10..117 too)
+const MIN_LENGTH = 14; // px — anything shorter counts as a tap
+const MIN_SPAN = 44; // px — tiny scribbles are scaled up to at least this
+const MAX_DURATION = 4000; // ms
+const MIN_DURATION = 60; // ms
+
+const q4 = (v) => Math.round(v * 4) / 4;
+const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+
+/**
+ * @param {{x:number,y:number,t:number}[]} raw
+ * @returns {{ ok: true, points: {x,y,t}[] } | { ok: false, reason: string }}
+ */
+function cleanStroke(raw) {
+  const pts = [];
+  for (const p of raw ?? []) {
+    if (!p || ![p.x, p.y, p.t].every(Number.isFinite)) continue;
+    const prev = pts[pts.length - 1];
+    if (prev && dist(prev, p) < 0.6) continue;
+    pts.push({ x: p.x, y: p.y, t: Math.max(prev?.t ?? p.t, p.t) });
+  }
+  if (pts.length < 2) return { ok: false, reason: '笔画太短，按住拖出一笔' };
+  let length = 0;
+  for (let i = 1; i < pts.length; i++) length += dist(pts[i - 1], pts[i]);
+  if (length < MIN_LENGTH) return { ok: false, reason: '笔画太短，再划长一点' };
+
+  // 1) smooth positions (two [1 2 1] passes, endpoints pinned); timing untouched
+  let s = pts;
+  for (let pass = 0; pass < 2; pass++) {
+    s = s.map((p, i) => {
+      if (i === 0 || i === s.length - 1) return p;
+      return { x: (s[i - 1].x + 2 * p.x + s[i + 1].x) / 4, y: (s[i - 1].y + 2 * p.y + s[i + 1].y) / 4, t: p.t };
+    });
+  }
+
+  // 2) resample by arc length; t interpolated so the speed profile survives
+  const cum = [0];
+  for (let i = 1; i < s.length; i++) cum.push(cum[i - 1] + dist(s[i - 1], s[i]));
+  const total = cum[cum.length - 1];
+  const n = Math.max(12, Math.min(96, Math.round(total / 2.5)));
+  const out = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const d = (total * k) / (n - 1);
+    while (j < s.length - 2 && cum[j + 1] < d) j++;
+    const seg = cum[j + 1] - cum[j] || 1;
+    const f = Math.min(1, Math.max(0, (d - cum[j]) / seg));
+    out.push({
+      x: s[j].x + (s[j + 1].x - s[j].x) * f,
+      y: s[j].y + (s[j + 1].y - s[j].y) * f,
+      t: s[j].t + (s[j + 1].t - s[j].t) * f
+    });
+  }
+
+  // 3) fit: scale up tiny strokes, scale down oversize ones, then keep inside the margin
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of out) {
+    x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x);
+    y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+  }
+  const span = Math.max(x1 - x0, y1 - y0, 1e-3);
+  const room = PAD - 1 - 2 * MARGIN;
+  let scale = 1;
+  if (span < MIN_SPAN) scale = MIN_SPAN / span;
+  if (span * scale > room) scale = room / span;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  for (const p of out) {
+    p.x = cx + (p.x - cx) * scale;
+    p.y = cy + (p.y - cy) * scale;
+  }
+  const hx = ((x1 - x0) * scale) / 2, hy = ((y1 - y0) * scale) / 2;
+  const ncx = Math.min(PAD - 1 - MARGIN - hx, Math.max(MARGIN + hx, cx));
+  const ncy = Math.min(PAD - 1 - MARGIN - hy, Math.max(MARGIN + hy, cy));
+
+  // 4) timing: start at 0, clamp duration, strictly increasing whole ms
+  const t0 = out[0].t;
+  const dur = Math.max(1, out[out.length - 1].t - t0);
+  const k = dur > MAX_DURATION ? MAX_DURATION / dur : dur < MIN_DURATION ? MIN_DURATION / dur : 1;
+  let lastT = -1;
+  const points = out.map((p) => {
+    let t = Math.round((p.t - t0) * k);
+    if (t <= lastT) t = lastT + 1;
+    lastT = t;
+    return { x: q4(p.x + ncx - cx), y: q4(p.y + ncy - cy), t };
+  });
+  return { ok: true, points };
+}
+
+/* ---------------------------------------------------------------- analysis */
+
+/** Shape + speed reading of a clean stroke (used for naming and the dry SFX). */
+function analyzeStroke(points) {
+  const n = points.length;
+  let length = 0;
+  const segSpeed = [];
+  for (let i = 1; i < n; i++) {
+    const d = dist(points[i - 1], points[i]);
+    length += d;
+    segSpeed.push(d / Math.max(1, points[i].t - points[i - 1].t));
+  }
+  const duration = Math.max(1, points[n - 1].t);
+  const speed = length / duration; // px per ms
+  // turning: signed heading changes measured over a few samples
+  let turning = 0, absTurning = 0, signFlips = 0, lastSign = 0;
+  const step = 2;
+  for (let i = step; i < n - step; i += 1) {
+    const a = Math.atan2(points[i].y - points[i - step].y, points[i].x - points[i - step].x);
+    const b = Math.atan2(points[i + step].y - points[i].y, points[i + step].x - points[i].x);
+    let d = b - a;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    d /= step; // spread across the window to avoid double counting
+    turning += d;
+    absTurning += Math.abs(d);
+    const sg = Math.abs(d) > 0.12 ? Math.sign(d) : 0;
+    if (sg && lastSign && sg !== lastSign) signFlips++;
+    if (sg) lastSign = sg;
+  }
+  const deg = (r) => (r * 180) / Math.PI;
+  const chord = dist(points[0], points[n - 1]);
+  const straightness = chord / Math.max(1, length);
+  let kind;
+  if (deg(absTurning) > 520) kind = 'spiral';
+  else if (deg(Math.abs(turning)) > 280 || (straightness < 0.25 && length > 120)) kind = 'wheel';
+  else if (signFlips >= 2 && deg(absTurning) > 120) kind = 'zigzag';
+  else if (straightness > 0.9) kind = 'thrust';
+  else kind = 'arc';
+  const tempo = speed > 0.55 ? 'fast' : speed < 0.18 ? 'slow' : 'mid';
+  return { length, duration, speed, segSpeed, turningDeg: deg(turning), absTurningDeg: deg(absTurning), straightness, kind, tempo };
+}
+
+const KIND_NAMES = {
+  thrust: '穿云刺',
+  arc: '弧光斩',
+  wheel: '回旋轮',
+  zigzag: '折锋斩',
+  spiral: '旋涡斩'
+};
+const TEMPO_PREFIX = { fast: '疾', mid: '', slow: '沉' };
+
+function strokeName(analysis) {
+  return `${TEMPO_PREFIX[analysis.tempo]}${KIND_NAMES[analysis.kind]}`;
+}
+
+const TEMPO_LABEL = { fast: '疾笔', mid: '中速', slow: '缓笔' };
+
+/* ------------------------------------------------------------------ mutate */
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A sibling stroke: smooth wobble of the path and a nudge of the tempo. */
+function mutateStroke(points, seed) {
+  const r = rng(seed);
+  const n = points.length;
+  const amp = 2.5 + r() * 3.5;
+  const f1 = 0.6 + r() * 1.6, f2 = 1.8 + r() * 2.5;
+  const p1 = r() * Math.PI * 2, p2 = r() * Math.PI * 2;
+  const tempo = 0.7 + r() * 0.65; // slower or faster pen
+  const warp = (r() - 0.5) * 0.5; // accelerate / decelerate through the stroke
+  const raw = points.map((p, i) => {
+    const u = i / (n - 1);
+    const env = Math.sin(Math.PI * u); // ends stay put-ish
+    const wx = Math.sin(u * f1 * Math.PI * 2 + p1) * amp * env;
+    const wy = Math.sin(u * f2 * Math.PI * 2 + p2) * amp * 0.8 * env;
+    const tu = p.t / Math.max(1, points[n - 1].t);
+    const tw = tu + warp * tu * (1 - tu);
+    return { x: p.x + wx, y: p.y + wy, t: tw * points[n - 1].t * tempo };
+  });
+  return cleanStroke(raw);
+}
+
+/** FNV-1a hash of any JSON-able value → 8 hex chars. */
+function hashOf(value) {
+  const s = typeof value === 'string' ? value : JSON.stringify(value);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function randomSeed() {
+  const a = new Uint32Array(1);
+  (globalThis.crypto ?? { getRandomValues: (x) => ((x[0] = (Math.random() * 2 ** 32) >>> 0), x) }).getRandomValues(a);
+  return a[0] >>> 0;
+}
+
+};
+
+// ---- catalog.js
+__mods["catalog.js"] = function (__exports, __def) {
+__def("fusionId", () => fusionId);
+__def("fuse", () => fuse);
+__def("customElement", () => customElement);
+__def("engineElement", () => engineElement);
+__def("defaultDials", () => defaultDials);
+__def("normDial", () => normDial);
+__def("formatDial", () => formatDial);
+__def("chainName", () => chainName);
+__def("hexToRgb", () => hexToRgb);
+__def("rgbToHex", () => rgbToHex);
+__def("shiftHue", () => shiftHue);
+__def("BEHAVIORS", () => BEHAVIORS);
+__def("BASE_ELEMENTS", () => BASE_ELEMENTS);
+__def("FUSION_COUNT", () => FUSION_COUNT);
+__def("TRAIT_TYPES", () => TRAIT_TYPES);
+__def("TRAIT_BY_ID", () => TRAIT_BY_ID);
+// src/catalog.js — 炼成 (element fusion) table, element / trait presentation,
+// and chain naming. Engine-facing shapes follow CONTRACT.md:
+//   element = { colors: [shadow, light], behavior: 'ember'|'shard'|'arc'|'spore', amount: 0..1 }
+
+const { ELEMENTS: ENGINE_ELEMENTS, TRAITS: ENGINE_TRAITS } = __req("vfx/index.js");
+
+/* ---------------------------------------------------------------- elements */
+
+const BEHAVIORS = {
+  ember: { label: '余烬上浮', range: ['缓缓上浮', '急速喷升'] },
+  shard: { label: '冰晶迸落', range: ['细雪轻落', '冰棱暴坠'] },
+  arc: { label: '电弧跳跃', range: ['零星电火', '狂暴雷链'] },
+  spore: { label: '毒泡飘散', range: ['薄雾弥漫', '毒泡翻涌'] }
+};
+
+const BASE_META = {
+  fire: { short: '火', glyph: '焰', chain: '烈焰', icon: '🔥' },
+  ice: { short: '冰', glyph: '霜', chain: '寒霜', icon: '❄️' },
+  lightning: { short: '雷', glyph: '雷', chain: '惊雷', icon: '⚡' },
+  poison: { short: '毒', glyph: '瘴', chain: '剧毒', icon: '🧪' }
+};
+
+/** The four base elements: engine-tuned colours + app presentation. */
+const BASE_ELEMENTS = ENGINE_ELEMENTS.map((e) => ({
+  id: e.id,
+  name: e.name,
+  en: e.en,
+  colors: [...e.colors],
+  behavior: e.behavior,
+  amount: e.amount ?? 0.5,
+  leaves: [e.id],
+  origin: 'base',
+  ...BASE_META[e.id]
+}));
+const BASE_ORDER = BASE_ELEMENTS.map((e) => e.id);
+
+/**
+ * Hand-tuned fusions keyed by the sorted set of base leaves. Colours are picked
+ * so both parents stay readable (one parent's shadow + the other's light),
+ * never an average that turns to mud.
+ */
+const FUSIONS = {
+  'fire+ice': { name: '霜焰', en: 'Frostfire', colors: ['#3f7fe8', '#ff9a4a'], behavior: 'ember', amount: 0.6 },
+  'fire+lightning': { name: '雷焰', en: 'Stormfire', colors: ['#d23a1e', '#fff06a'], behavior: 'arc', amount: 0.65 },
+  'fire+poison': { name: '瘴焰', en: 'Blightfire', colors: ['#1d7a4a', '#ffb23a'], behavior: 'ember', amount: 0.55 },
+  'ice+lightning': { name: '霜雷', en: 'Frostbolt', colors: ['#5a4ef0', '#d8fbff'], behavior: 'arc', amount: 0.5 },
+  'ice+poison': { name: '寒毒', en: 'Rime Venom', colors: ['#14706a', '#b8fff0'], behavior: 'shard', amount: 0.45 },
+  'lightning+poison': { name: '瘴雷', en: 'Miasma Bolt', colors: ['#6a2ee0', '#c6ff48'], behavior: 'arc', amount: 0.6 },
+  'fire+ice+lightning': { name: '雷霜焰', en: 'Tri-Storm', colors: ['#3b5be6', '#ffd24a'], behavior: 'arc', amount: 0.72 },
+  'fire+ice+poison': { name: '蚀霜焰', en: 'Corrode Frost', colors: ['#1f7a66', '#ffc890'], behavior: 'spore', amount: 0.55 },
+  'fire+lightning+poison': { name: '瘴雷焰', en: 'Plague Storm', colors: ['#8a1f6e', '#ffe85a'], behavior: 'arc', amount: 0.78 },
+  'ice+lightning+poison': { name: '寒瘴雷', en: 'Venom Gale', colors: ['#3534c0', '#c8fff0'], behavior: 'spore', amount: 0.5 },
+  'fire+ice+lightning+poison': { name: '混元四象', en: 'Primal Four', colors: ['#7a22d0', '#fff2b8'], behavior: 'arc', amount: 0.88 }
+};
+const FUSION_COUNT = Object.keys(FUSIONS).length;
+
+const leafKey = (leaves) => [...new Set(leaves)].sort((a, b) => BASE_ORDER.indexOf(a) - BASE_ORDER.indexOf(b)).join('+');
+
+function fusionId(leaves) {
+  return `fx-${leafKey(leaves).replace(/\+/g, '-')}`;
+}
+
+/**
+ * Fuse two element specs. Returns a new element spec (not yet registered).
+ * Table fusions for base-only leaf sets; custom elements blend by rule.
+ */
+function fuse(a, b) {
+  const leaves = [...new Set([...a.leaves, ...b.leaves])];
+  const key = leafKey(leaves);
+  const allBase = leaves.every((l) => BASE_ORDER.includes(l));
+  if (leaves.length < 2) return { ok: false, reason: `${a.name}与自身相同，换一个元素试试` };
+  if (allBase && FUSIONS[key]) {
+    const f = FUSIONS[key];
+    return {
+      ok: true,
+      element: { id: fusionId(leaves), ...f, colors: [...f.colors], leaves: leaves.sort((x, y) => BASE_ORDER.indexOf(x) - BASE_ORDER.indexOf(y)), origin: 'fusion', glyph: f.name.slice(-1), chain: f.name }
+    };
+  }
+  // A custom element is involved: shadow from the dropped one, light from the target.
+  const name = uniqChars(`${a.glyph}${b.glyph}`).slice(0, 4);
+  const colors = [a.colors[0], b.colors[1]];
+  return {
+    ok: true,
+    element: {
+      id: `fc-${hash2(colors.join('') + key)}`,
+      name: name.length > 1 ? name : `${name}·炼`,
+      en: 'Fusion',
+      colors,
+      behavior: b.behavior,
+      amount: round2((a.amount + b.amount) / 2),
+      leaves: leaves.sort(),
+      origin: 'fusion',
+      glyph: name.slice(-1),
+      chain: name
+    }
+  };
+}
+
+/** A hand-built element (自建元素). */
+function customElement({ name, colors, behavior, amount }) {
+  const n = (name || '').trim().slice(0, 6) || '自建';
+  const spec = { colors: [colors[0].toLowerCase(), colors[1].toLowerCase()], behavior, amount: round2(amount) };
+  const id = `c-${hash2(n + spec.colors.join('') + behavior + spec.amount)}`;
+  return { id, name: n, en: 'Custom', ...spec, leaves: [id], origin: 'custom', glyph: n.slice(-1), chain: n };
+}
+
+/** Engine descriptor for an element spec. */
+function engineElement(e) {
+  return e ? { colors: e.colors, behavior: e.behavior, amount: e.amount } : null;
+}
+
+/* ------------------------------------------------------------------ traits */
+
+const TRAIT_META = {
+  afterimage: { short: '残影', icon: '👻', color: '#4fd4ff', dialLabels: { count: '残影数', spread: '扩散' } },
+  'glitch-tear': { short: '裂隙', icon: '📺', color: '#36e0a6', dialLabels: { strength: '故障强度' } },
+  'impact-frame': { short: '冲击', icon: '⬛', color: '#eef2f8', dialLabels: { timing: '闪帧时机' } },
+  'cross-flare': { short: '星芒', icon: '💎', color: '#ffd23f', dialLabels: { count: '星芒数' } }
+};
+
+const TRAIT_TYPES = ENGINE_TRAITS.map((t) => ({
+  id: t.id,
+  name: t.name,
+  en: t.en,
+  dsp: t.dsp,
+  ...TRAIT_META[t.id],
+  dials: Object.entries(t.dials ?? {}).map(([key, d]) => ({
+    key,
+    label: TRAIT_META[t.id]?.dialLabels?.[key] ?? key,
+    min: d.min,
+    max: d.max,
+    step: d.step,
+    default: d.default
+  }))
+}));
+const TRAIT_BY_ID = Object.fromEntries(TRAIT_TYPES.map((t) => [t.id, t]));
+
+function defaultDials(type) {
+  return Object.fromEntries(TRAIT_BY_ID[type].dials.map((d) => [d.key, normDial(d, d.default)]));
+}
+
+/** Snap a dial value to its step and range (deterministic for share codes). */
+function normDial(d, v) {
+  const x = Math.min(d.max, Math.max(d.min, Number(v)));
+  const steps = Math.round((x - d.min) / d.step);
+  const decimals = Math.max(0, Math.min(4, -Math.floor(Math.log10(d.step) + 1e-9)));
+  return Number((d.min + steps * d.step).toFixed(decimals));
+}
+
+function formatDial(type, d, v) {
+  if (type === 'impact-frame' && d.key === 'timing') {
+    const u = (v - d.min) / (d.max - d.min || 1);
+    return u < 0.34 ? '早' : u > 0.66 ? '晚' : '中';
+  }
+  if (d.step >= 1) return String(v);
+  return `${Math.round(((v - d.min) / (d.max - d.min || 1)) * 100)}%`;
+}
+
+/* ------------------------------------------------------------------ naming */
+
+/** e.g. 霜焰·残影·弧光斩 ; generation 2+ adds ·二式 */
+function chainName({ element, traitShort, bodyName, gen = 0 }) {
+  const parts = [element?.chain ?? null, traitShort ?? null, bodyName].filter(Boolean);
+  const name = parts.join('·');
+  return gen > 0 ? `${name}·${GEN_NAMES[Math.min(gen, GEN_NAMES.length - 1)]}` : name;
+}
+const GEN_NAMES = ['', '二式', '三式', '四式', '五式', '六式', '七式', '八式', '九式', '极式'];
+
+/* ------------------------------------------------------------------ colour */
+
+function hexToRgb(hex) {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
+function rgbToHex(rgb) {
+  return `#${rgb.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
+}
+/** Rotate hue (degrees) keeping lightness roughly — used by 🎲 变异. */
+function shiftHue(hex, deg) {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0;
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  h = (h * 60 + deg + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r1, g1, b1] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return rgbToHex([(r1 + m) * 255, (g1 + m) * 255, (b1 + m) * 255]);
+}
+
+/* ------------------------------------------------------------------- utils */
+
+function uniqChars(s) {
+  return [...new Set([...s])].join('');
+}
+function round2(v) {
+  return Math.round(v * 100) / 100;
+}
+function hash2(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36);
+}
+
+};
+
+// ---- share.js
+__mods["share.js"] = function (__exports, __def) {
+__def("encodeShare", () => encodeShare);
+__def("decodeShare", () => decodeShare);
+__def("FORMAT", () => FORMAT);
+__def("collection", () => collection);
+__def("library", () => library);
+// src/share.js — share codes (copy / URL hash) and the localStorage collection.
+//
+// A share code carries everything needed to regenerate the same skill:
+//   * the finalized stroke exactly as the engine returned it (points with x,y,t + seed)
+//   * the dry-SFX patch version, so the same dry buffer can be re-synthesized
+//   * every element spec used (base / fused / custom, full colours + behaviour)
+//   * the trait chain with dial values, the preview tint, the name and generation
+// Codes are not promised to be short. Format: "YBCJ1." + base64url(JSON).
+
+const PREFIX = 'YBCJ1.';
+const FORMAT = { f: 'yibichengji', v: 1 };
+
+function b64urlEncode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64urlDecode(s) {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4);
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+/** Points → compact integer triples [x*4, y*4, t]. */
+function packPoints(points) {
+  return points.map((p) => [Math.round(p.x * 4), Math.round(p.y * 4), Math.round(p.t)]);
+}
+function unpackPoints(arr) {
+  return arr.map(([x, y, t]) => ({ x: x / 4, y: y / 4, t }));
+}
+
+function encodeShare(payload) {
+  const wire = { ...FORMAT, ...payload };
+  if (wire.body?.kind === 'stroke') wire.body = { ...wire.body, points: packPoints(wire.body.points) };
+  return PREFIX + b64urlEncode(JSON.stringify(wire));
+}
+
+/** @returns {{ ok: true, payload } | { ok: false, reason: string }} */
+function decodeShare(code) {
+  try {
+    let s = String(code ?? '').trim();
+    const hashAt = s.indexOf('#s=');
+    if (hashAt >= 0) s = s.slice(hashAt + 3);
+    if (s.startsWith('s=')) s = s.slice(2);
+    s = decodeURIComponent(s);
+    if (!s.startsWith(PREFIX)) return { ok: false, reason: '不是一笔成技的分享码' };
+    const wire = JSON.parse(b64urlDecode(s.slice(PREFIX.length)));
+    if (wire.f !== FORMAT.f) return { ok: false, reason: '分享码格式不对' };
+    if (wire.v > FORMAT.v) return { ok: false, reason: '分享码来自更新的版本' };
+    const body = wire.body;
+    if (!body || (body.kind !== 'stroke' && body.kind !== 'preset')) return { ok: false, reason: '分享码缺少主体' };
+    if (body.kind === 'stroke') {
+      if (!Array.isArray(body.points) || body.points.length < 2) return { ok: false, reason: '分享码的笔迹损坏' };
+      body.points = unpackPoints(body.points);
+    }
+    return { ok: true, payload: wire };
+  } catch {
+    return { ok: false, reason: '分享码无法解析' };
+  }
+}
+
+/* -------------------------------------------------------------- storage */
+
+const KEY_COLLECTION = 'yibichengji.collection.v1';
+const KEY_LIBRARY = 'yibichengji.library.v1';
+
+function read(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function write(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Saved skills: [{ id, name, code, thumb, at }] newest first. */
+const collection = {
+  list: () => read(KEY_COLLECTION, []),
+  save(entry) {
+    const list = collection.list().filter((e) => e.code !== entry.code);
+    list.unshift({ id: `k${Date.now().toString(36)}`, at: Date.now(), ...entry });
+    write(KEY_COLLECTION, list.slice(0, 60));
+    return list[0];
+  },
+  remove(id) {
+    write(KEY_COLLECTION, collection.list().filter((e) => e.id !== id));
+  }
+};
+
+/** Player library: discovered fusions, custom elements, saved traits. */
+const library = {
+  get: () => read(KEY_LIBRARY, { elements: [], traits: [] }),
+  set: (lib) => write(KEY_LIBRARY, lib)
+};
+
+};
+
+// ---- app.js
+__mods["app.js"] = function (__exports, __def) {
+
+// src/app.js — 一笔成技 alpha: 画一笔 → 炼成 → 旋钮 → 命名 / 变异 → 收藏 / 分享.
+// Graph stays 元素 → 特性 → 主体. Debug API on window.yibi (used by the smoke test).
+
+const { BODY, createStrokeBody, renderPreview, CYCLE_MS } = __req("vfx/index.js");
+const { AudioEngine } = __req("audio.js");
+const { STROKE_PATCH } = __req("dsp.js");
+const { GraphModel, GraphView } = __req("graph.js");
+const { Preview } = __req("preview.js");
+const { cleanStroke, analyzeStroke, strokeName, mutateStroke, hashOf, randomSeed, TEMPO_LABEL, rng } = __req("stroke.js");
+const { BASE_ELEMENTS, BEHAVIORS, FUSION_COUNT, TRAIT_TYPES, TRAIT_BY_ID, fuse, customElement, engineElement, defaultDials, normDial, formatDial, chainName, shiftHue } = __req("catalog.js");
+const { encodeShare, decodeShare, collection, library } = __req("share.js");
+
+const $ = (id) => document.getElementById(id);
+const BODY_NODE = 'body';
+const DEFAULT_ACCENT = '#ff5a43';
+
+function h(tag, attrs = {}, children = []) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'style') n.style.cssText = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of [].concat(children)) if (c != null) n.append(c);
+  return n;
+}
+
+const ui = {
+  graph: $('graph'), step: $('step'), title: $('hero-title'), sub: $('hero-sub'),
+  elementsList: $('elements-list'), traitsList: $('traits-list'), dex: $('dex'),
+  bodyCard: $('body-card'), name: $('skill-name'), btnAutoname: $('btn-autoname'),
+  pad: $('pad'), preview: $('preview'), ink: $('ink'), padHint: $('pad-hint'), badge: $('badge'),
+  btnUndo: $('btn-undo'), btnPreset: $('btn-preset'), btnMutate: $('btn-mutate'), btnSave: $('btn-save'),
+  waveStatus: $('wave-status'), ms: $('ms-readout'), btnPlay: $('btn-play'), waveform: $('waveform'),
+  strokeInfo: $('stroke-info'), chips: $('chips'), audioHint: $('audio-hint'), toast: $('toast'),
+  colCount: $('col-count'), btnCollection: $('btn-collection'), btnShare: $('btn-share'),
+  panelCustom: $('panel-custom'), drawer: $('drawer'), drawerList: $('drawer-list'), shareModal: $('share-modal')
+};
+
+/* ================================================================== state */
+
+const S = {
+  body: null, // { kind, engine, name, key, gen, analysis?, sfx }
+  history: [],
+  elements: new Map(), // id → element spec
+  traits: new Map(), // node id → { id, type, name, dials, custom }
+  nameCustom: null,
+  draftTint: null,
+  lastTrait: null,
+  lastAutoPlay: null
+};
+
+const audio = new AudioEngine();
+audio.installUnlock(window);
+
+const model = new GraphModel(BODY_NODE);
+const view = new GraphView(ui.graph, model, {
+  bodyNode: ui.bodyCard,
+  drop: (from, to) => drop(from, to),
+  onReject: (r) => r && toast(r, 'warn'),
+  onCut: () => toast('已断开连线'),
+  wireColor: (c) => wireColor(c),
+  nodeColor: (id) => nodeColor(id)
+});
+
+const preview = new Preview({
+  wrap: ui.pad,
+  canvas: ui.preview,
+  ink: ui.ink,
+  waveCanvas: ui.waveform,
+  audio,
+  getState: () => engineState(),
+  canDraw: () => !view.armed && !view.drag,
+  onStroke: (raw) => strokeEnded(raw, 'pointer'),
+  onTap: () => S.body && play('tap')
+});
+
+/* ============================================================ engine glue */
+
+function engineState() {
+  if (!S.body) return null;
+  const tintId = model.tint();
+  const tint = S.draftTint ?? (tintId ? S.elements.get(tintId) : null);
+  return {
+    body: S.body.engine,
+    element: engineElement(tint),
+    traits: model.bodyTraits().map((id) => {
+      const t = S.traits.get(id);
+      const elId = model.elementOf(id);
+      return { id: t.type, element: engineElement(elId ? S.elements.get(elId) : null), params: { ...t.dials } };
+    })
+  };
+}
+
+/* ================================================================= bodies */
+
+function strokeBody(engine, gen = 0) {
+  const analysis = analyzeStroke(engine.points);
+  const key = `stroke:p${STROKE_PATCH}:${hashOf([engine.points, engine.seed])}`;
+  const locked = audio.lockStroke(key, engine);
+  return { kind: 'stroke', engine, name: strokeName(analysis), key, gen, analysis, sfx: locked.params };
+}
+
+function crescentBody(gen = 0) {
+  const locked = audio.lockCrescent();
+  return { kind: 'preset', preset: 'crescent', engine: BODY, name: BODY.name, key: locked.key, gen, sfx: locked.params };
+}
+
+function setBody(body, { remember = true, keepName = false } = {}) {
+  if (remember && S.body) S.history = [...S.history.slice(-19), S.body];
+  S.body = body;
+  // make the cached locked buffer current again (no re-synthesis for a known key)
+  if (body.kind === 'stroke') audio.lockStroke(body.key, body.engine);
+  else audio.lockCrescent();
+  if (!keepName) S.nameCustom = null;
+  preview.graphChanged();
+  render();
+}
+
+function strokeEnded(raw, source) {
+  const clean = cleanStroke(raw);
+  if (!clean.ok) {
+    toast(clean.reason, 'warn');
+    return { ok: false, reason: clean.reason };
+  }
+  const engine = createStrokeBody(clean.points);
+  if (!engine) {
+    toast('笔画无效，再画一次', 'warn');
+    return { ok: false, reason: 'engine rejected stroke' };
+  }
+  setBody(strokeBody(engine));
+  play('stroke-end'); // 落笔即出招 — default pen colour unless a tint is wired
+  toast(`成招：${S.body.name}`, 'ok');
+  return { ok: true, source, key: S.body.key };
+}
+
+/* =============================================================== elements */
+
+function addElement(spec, { persist = false, animate = true } = {}) {
+  if (S.elements.has(spec.id)) return view.nodeEls.get(spec.id);
+  S.elements.set(spec.id, spec);
+  const removable = spec.origin !== 'base';
+  const sub = `${BEHAVIORS[spec.behavior]?.label ?? spec.behavior}${spec.origin === 'fusion' ? ` · ${spec.leaves.map((l) => S.elements.get(l)?.short ?? '✦').join('+')}` : spec.origin === 'custom' ? ' · 自建' : ''}`;
+  const card = h('article', {
+    class: `node node-element ${animate ? 'pop-in' : ''} origin-${spec.origin}`,
+    'data-kind': 'element',
+    'data-testid': `node-${spec.id}`,
+    style: `--c1:${spec.colors[0]};--c2:${spec.colors[1]};--c:${spec.colors[1]}`,
+    tabindex: '0',
+    title: '拖到元素上炼成 · 拖到预览上试色 · 拖到特性上注入'
+  }, [
+    h('span', { class: 'swatch', text: spec.icon ?? '' }),
+    h('div', { class: 'el-main' }, [h('span', { class: 'node-name', text: spec.name }), h('span', { class: 'el-sub', text: sub })]),
+    removable ? h('button', { class: 'el-del', type: 'button', title: '移除', text: '×', onclick: (e) => { e.stopPropagation(); removeElement(spec.id); } }) : null,
+    h('div', { class: 'port port-out', 'data-dir': 'out' })
+  ]);
+  ui.elementsList.append(card);
+  view.register(spec.id, card);
+  model.addNode({ id: spec.id, kind: 'element' });
+  if (persist) persistLibrary();
+  updateDex();
+  return card;
+}
+
+function removeElement(id) {
+  model.removeNode(id);
+  view.unregister(id);
+  S.elements.delete(id);
+  persistLibrary();
+  updateDex();
+  render();
+}
+
+function updateDex() {
+  const known = [...S.elements.values()].filter((e) => e.origin === 'fusion' && e.id.startsWith('fx-')).length;
+  ui.dex.textContent = `图鉴 ${known}/${FUSION_COUNT}`;
+}
+
+function doFuse(fromId, toId) {
+  const a = S.elements.get(fromId), b = S.elements.get(toId);
+  if (!a || !b) return { ok: false, reason: '元素不存在' };
+  const res = fuse(a, b);
+  if (!res.ok) {
+    toast(res.reason, 'warn');
+    return res;
+  }
+  const existed = S.elements.has(res.element.id);
+  if (!existed) addElement(res.element, { persist: true });
+  pulse(res.element.id);
+  audio.blip('fuse');
+  toast(existed ? `已炼成过：${res.element.name}` : `炼成！${a.name} + ${b.name} = ${res.element.name}`, 'fire');
+  // show it straight away on the current attack
+  if (S.body) model.connect(res.element.id, BODY_NODE);
+  return { ok: true, id: res.element.id, name: res.element.name, existed };
+}
+
+/* ================================================================= traits */
+
+function addTraitNode(t, { animate = false, persist = false } = {}) {
+  const type = TRAIT_BY_ID[t.type];
+  S.traits.set(t.id, t);
+  const knobs = type.dials.map((d) => {
+    const out = h('output', { text: formatDial(t.type, d, t.dials[d.key]) });
+    const input = h('input', {
+      type: 'range', min: d.min, max: d.max, step: d.step, value: t.dials[d.key],
+      'data-dial': d.key, 'data-testid': `knob-${t.id}-${d.key}`, 'aria-label': d.label
+    });
+    input.addEventListener('input', () => {
+      t.dials[d.key] = normDial(d, input.value);
+      out.textContent = formatDial(t.type, d, t.dials[d.key]);
+      if (t.custom) persistLibrary();
+      render();
+    });
+    input.addEventListener('change', () => model.bodyTraits().includes(t.id) && play('knob'));
+    return h('label', { class: 'knob no-drag' }, [h('span', { class: 'knob-label', text: d.label }), input, out]);
+  });
+  const saveRow = h('div', { class: 'save-row no-drag', hidden: true });
+  const saveInput = h('input', { maxlength: '8', placeholder: '给它起个名字', 'data-testid': `save-name-${t.id}` });
+  const saveBtn = h('button', { type: 'button', text: '保存', 'data-testid': `save-confirm-${t.id}` });
+  saveRow.append(saveInput, saveBtn);
+  const doSave = () => {
+    const id = saveTrait(t.id, saveInput.value);
+    if (id) {
+      saveRow.hidden = true;
+      saveInput.value = '';
+    }
+  };
+  saveBtn.addEventListener('click', doSave);
+  saveInput.addEventListener('keydown', (e) => e.key === 'Enter' && doSave());
+
+  const card = h('article', {
+    class: `node node-trait ${animate ? 'pop-in' : ''} ${t.custom ? 'is-custom' : ''}`,
+    'data-kind': 'trait',
+    'data-testid': `node-${t.id}`,
+    style: `--c:${type.color}`,
+    tabindex: '0'
+  }, [
+    h('div', { class: 'port port-in diamond', 'data-dir': 'in', title: '元素输入' }),
+    h('header', { class: 'node-head' }, [
+      h('span', { class: 'node-icon', text: type.icon }),
+      h('span', { class: 'node-name', text: t.name }),
+      h('span', { class: 'node-en', text: t.custom ? `${type.short} · 我的` : type.en }),
+      h('button', { class: 'mini-btn', type: 'button', title: '按自己的名字保存这组旋钮', text: '存为', 'data-testid': `save-trait-${t.id}`, onclick: () => { saveRow.hidden = !saveRow.hidden; if (!saveRow.hidden) saveInput.focus(); } }),
+      t.custom ? h('button', { class: 'mini-btn', type: 'button', title: '删除', text: '×', onclick: () => removeTrait(t.id) }) : null
+    ]),
+    h('div', { class: 'el-slot', text: '◇ 拖入元素' }),
+    h('div', { class: 'knobs' }, knobs),
+    saveRow,
+    h('div', { class: 'port port-out', 'data-dir': 'out', title: '拖到主体' })
+  ]);
+  ui.traitsList.append(card);
+  view.register(t.id, card);
+  model.addNode({ id: t.id, kind: 'trait' });
+  if (persist) persistLibrary();
+  return card;
+}
+
+function setDial(nodeId, key, value) {
+  const t = S.traits.get(model.resolve(nodeId));
+  const d = t && TRAIT_BY_ID[t.type].dials.find((x) => x.key === key);
+  if (!d) return false;
+  t.dials[key] = normDial(d, value);
+  const card = view.nodeEls.get(t.id);
+  const input = card?.querySelector(`input[data-dial="${key}"]`);
+  if (input) {
+    input.value = t.dials[key];
+    input.nextElementSibling.textContent = formatDial(t.type, d, t.dials[key]);
+  }
+  if (t.custom) persistLibrary();
+  render();
+  return t.dials[key];
+}
+
+function saveTrait(nodeId, name) {
+  const t = S.traits.get(model.resolve(nodeId));
+  const n = String(name ?? '').trim().slice(0, 8);
+  if (!t) return null;
+  if (!n) {
+    toast('先给它起个名字', 'warn');
+    return null;
+  }
+  const id = `st-${hashOf([t.type, n])}`;
+  if (S.traits.has(id)) {
+    const existing = S.traits.get(id);
+    for (const [k, v] of Object.entries(t.dials)) setDial(id, k, v);
+    pulse(id);
+    toast(`已更新：${existing.name}`, 'ok');
+    return id;
+  }
+  addTraitNode({ id, type: t.type, name: n, dials: { ...t.dials }, custom: true }, { animate: true, persist: true });
+  pulse(id);
+  toast(`已保存特性「${n}」`, 'ok');
+  return id;
+}
+
+function removeTrait(id) {
+  model.removeNode(id);
+  view.unregister(id);
+  S.traits.delete(id);
+  persistLibrary();
+  render();
+}
+
+/* ============================================================== wiring */
+
+function drop(from, to) {
+  const fk = model.kindOf(from), tk = model.kindOf(to);
+  if (fk === 'element' && tk === 'element') return doFuse(from, to);
+  if (tk === 'body' && !S.body) {
+    toast('先在画板上画一笔', 'warn');
+    return { ok: false };
+  }
+  const res = model.connect(from, to);
+  if (!res.ok) toast(res.reason, 'warn');
+  return res;
+}
+
+model.onChange((ev) => {
+  preview.graphChanged();
+  if (ev.type === 'connect') {
+    if (model.kindOf(ev.to) === 'body' && model.kindOf(ev.from) === 'trait') S.lastTrait = ev.from;
+    const warm = model.kindOf(ev.from) === 'element';
+    audio.blip(warm ? 'warm' : 'cool');
+    pulse(ev.to);
+    if (S.body) play('wire');
+    const fromName = model.kindOf(ev.from) === 'element' ? S.elements.get(ev.from)?.name : S.traits.get(ev.from)?.name;
+    const toName = ev.to === BODY_NODE ? (model.kindOf(ev.from) === 'element' ? '预览（试色）' : '主体') : S.traits.get(ev.to)?.name;
+    toast(`已接入：${fromName} → ${toName}`, warm ? 'fire' : 'ok');
+  }
+  if (ev.type === 'disconnect' && S.lastTrait && !model.isConnected(S.lastTrait, BODY_NODE)) S.lastTrait = model.bodyTraits().at(-1) ?? null;
+  render();
+});
+
+function wireColor(c) {
+  if (model.kindOf(c.from) === 'element') return S.elements.get(c.from)?.colors[1] ?? '#fff';
+  const el = model.elementOf(c.from);
+  if (el) return S.elements.get(el)?.colors[1] ?? '#fff';
+  return TRAIT_BY_ID[S.traits.get(c.from)?.type]?.color ?? '#fff';
+}
+
+function nodeColor(id) {
+  if (model.kindOf(id) === 'element') return S.elements.get(id)?.colors[1] ?? '#fff';
+  return TRAIT_BY_ID[S.traits.get(id)?.type]?.color ?? DEFAULT_ACCENT;
+}
+
+/* ================================================================== play */
+
+/** Dial values as the audio layers want them: counts raw, the rest 0..1. */
+function audioDials(t) {
+  const out = {};
+  for (const d of TRAIT_BY_ID[t.type].dials) {
+    const v = t.dials[d.key];
+    out[d.key] = d.step >= 1 ? v : (v - d.min) / (d.max - d.min || 1);
+  }
+  return out;
+}
+
+function currentLayers() {
+  if (!S.body) return [];
+  const layers = [];
+  const els = new Map();
+  const tint = S.draftTint ?? S.elements.get(model.tint());
+  if (tint) els.set(tint.id ?? 'draft', tint);
+  for (const id of model.bodyTraits()) {
+    const t = S.traits.get(id);
+    const l = audio.traitLayer(t.type, audioDials(t));
+    if (l) layers.push(l);
+    const el = model.elementOf(id);
+    if (el) els.set(el, S.elements.get(el));
+  }
+  for (const e of els.values()) {
+    const l = audio.elementLayer(engineElement(e));
+    if (l) layers.push(l);
+  }
+  return layers;
+}
+
+function play(reason = 'play') {
+  if (!S.body) return null;
+  const info = audio.play(currentLayers(), reason);
+  preview.replay(Math.max(CYCLE_MS, (audio.bodyBuffer?.duration ?? 1) * 1000));
+  ui.pad.classList.remove('flash');
+  void ui.pad.offsetWidth;
+  ui.pad.classList.add('flash');
+  if (reason === 'stroke-end') S.lastAutoPlay = { at: performance.now(), key: S.body.key, audible: info.audible, bodyBuffer: info.bodyBuffer };
+  return info;
+}
+
+/* ================================================================ naming */
+
+function autoName() {
+  if (!S.body) return '';
+  const tint = S.elements.get(model.tint());
+  const traits = model.bodyTraits();
+  const firstEl = traits.map((id) => model.elementOf(id)).find(Boolean);
+  const element = tint ?? (firstEl ? S.elements.get(firstEl) : null);
+  const last = S.lastTrait && traits.includes(S.lastTrait) ? S.lastTrait : traits.at(-1);
+  const t = last ? S.traits.get(last) : null;
+  const traitShort = t ? (t.custom ? t.name : TRAIT_BY_ID[t.type].short) : null;
+  return chainName({ element, traitShort, bodyName: S.body.name, gen: S.body.gen });
+}
+
+function currentName() {
+  return S.nameCustom ?? autoName();
+}
+
+ui.name.addEventListener('input', () => {
+  S.nameCustom = ui.name.value.trim() || null;
+  renderHero();
+  ui.btnAutoname.hidden = !S.nameCustom;
+});
+ui.btnAutoname.addEventListener('click', () => {
+  S.nameCustom = null;
+  render();
+});
+
+/* ================================================================ mutate */
+
+function mutate() {
+  if (!S.body) return null;
+  const seed = randomSeed();
+  const r = rng(seed);
+  let next;
+  if (S.body.kind === 'stroke') {
+    const m = mutateStroke(S.body.engine.points, seed);
+    const engine = m.ok ? createStrokeBody(m.points, { seed }) : null;
+    next = engine ? strokeBody(engine, S.body.gen + 1) : null;
+  }
+  if (!next) next = S.body.kind === 'preset' ? crescentBody(S.body.gen + 1) : { ...S.body, gen: S.body.gen + 1 };
+  // colours: a hue-nudged sibling of the current tint
+  const tint = S.elements.get(model.tint());
+  // dials: nudge every connected trait
+  for (const id of model.bodyTraits()) {
+    const t = S.traits.get(id);
+    for (const d of TRAIT_BY_ID[t.type].dials) {
+      const span = d.max - d.min;
+      const delta = d.step >= 1 ? Math.round((r() - 0.5) * 2.4) : (r() - 0.5) * 0.3 * span;
+      setDial(id, d.key, t.dials[d.key] + delta);
+    }
+  }
+  setBody(next);
+  if (tint) {
+    const base = tint.mutantOf ?? tint.id;
+    const src = S.elements.get(base) ?? tint;
+    const deg = (r() < 0.5 ? -1 : 1) * (14 + r() * 30);
+    const spec = {
+      ...src,
+      id: `m-${base}`,
+      name: `${src.name.slice(0, 4)}·异`,
+      chain: `异${src.chain ?? src.name}`,
+      colors: [shiftHue(src.colors[0], deg), shiftHue(src.colors[1], deg * 0.7)],
+      amount: Math.round(Math.min(1, Math.max(0, src.amount + (r() - 0.5) * 0.3)) * 100) / 100,
+      origin: 'mutant',
+      leaves: [`m-${base}`],
+      glyph: '异',
+      mutantOf: base,
+      icon: '🎲'
+    };
+    if (S.elements.has(spec.id)) {
+      S.elements.set(spec.id, spec);
+      const card = view.nodeEls.get(spec.id);
+      card.style.setProperty('--c1', spec.colors[0]);
+      card.style.setProperty('--c2', spec.colors[1]);
+      card.style.setProperty('--c', spec.colors[1]);
+    } else addElement(spec);
+    model.connect(spec.id, BODY_NODE);
+  }
+  play('mutate');
+  toast(`🎲 变异：${currentName()}`, 'ok');
+  return { ok: true, key: S.body.key, name: currentName() };
+}
+
+/* ========================================================== share / save */
+
+function usedElements() {
+  const ids = [];
+  const tint = model.tint();
+  if (tint) ids.push(tint);
+  for (const t of model.bodyTraits()) {
+    const e = model.elementOf(t);
+    if (e && !ids.includes(e)) ids.push(e);
+  }
+  return ids.map((id) => {
+    const e = S.elements.get(id);
+    return { id: e.id, name: e.name, en: e.en ?? '', colors: [...e.colors], behavior: e.behavior, amount: e.amount, leaves: [...e.leaves], origin: e.origin, glyph: e.glyph ?? '', chain: e.chain ?? e.name, icon: e.icon ?? '' };
+  });
+}
+
+function sharePayload() {
+  if (!S.body) return null;
+  const b = S.body;
+  const body = b.kind === 'stroke'
+    ? { kind: 'stroke', version: b.engine.version, points: b.engine.points.map((p) => ({ x: p.x, y: p.y, t: p.t })), seed: b.engine.seed, sfxPatch: STROKE_PATCH, gen: b.gen }
+    : { kind: 'preset', preset: 'crescent', gen: b.gen };
+  return {
+    name: currentName(),
+    nameCustom: !!S.nameCustom,
+    body,
+    elements: usedElements(),
+    tint: model.tint(),
+    traits: model.bodyTraits().map((id) => {
+      const t = S.traits.get(id);
+      return { node: id, type: t.type, name: t.name, custom: !!t.custom, dials: { ...t.dials }, element: model.elementOf(id) };
+    })
+  };
+}
+
+function exportShare() {
+  const p = sharePayload();
+  return p ? encodeShare(p) : null;
+}
+
+function importShare(code, { quiet = false } = {}) {
+  const dec = decodeShare(code);
+  if (!dec.ok) {
+    if (!quiet) toast(dec.reason, 'warn');
+    return dec;
+  }
+  const p = dec.payload;
+  let body;
+  if (p.body.kind === 'stroke') {
+    if (p.body.sfxPatch > STROKE_PATCH) return { ok: false, reason: '分享码的干声版本更新，请升级' };
+    const engine = createStrokeBody(p.body.points, { seed: p.body.seed });
+    if (!engine) return { ok: false, reason: '笔迹无法还原' };
+    body = strokeBody(engine, p.body.gen ?? 0);
+  } else body = crescentBody(p.body.gen ?? 0);
+
+  for (const e of p.elements ?? []) {
+    if (!S.elements.has(e.id)) addElement({ ...e }, { persist: e.origin !== 'mutant' });
+    else if (e.origin === 'mutant' || e.origin === 'custom') S.elements.set(e.id, { ...S.elements.get(e.id), ...e });
+  }
+  const conns = [];
+  for (const t of p.traits ?? []) {
+    if (!TRAIT_BY_ID[t.type]) continue;
+    let id = t.custom ? t.node : t.type;
+    if (t.custom && !S.traits.has(id)) addTraitNode({ id, type: t.type, name: t.name, dials: { ...defaultDials(t.type) }, custom: true }, { persist: true });
+    for (const [k, v] of Object.entries(t.dials ?? {})) setDial(id, k, v);
+    conns.push({ from: id, to: BODY_NODE });
+    if (t.element && S.elements.has(t.element)) conns.push({ from: t.element, to: id });
+  }
+  if (p.tint && S.elements.has(p.tint)) conns.push({ from: p.tint, to: BODY_NODE });
+  setBody(body);
+  S.lastTrait = conns.filter((c) => c.to === BODY_NODE && model.kindOf(c.from) === 'trait').at(-1)?.from ?? null;
+  model.setConnections(conns);
+  S.nameCustom = p.nameCustom ? p.name : null;
+  render();
+  play('import');
+  if (!quiet) toast(`已还原：${currentName()}`, 'ok');
+  return { ok: true, name: currentName(), key: S.body.key };
+}
+
+function thumbnail() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  try {
+    const st = engineState();
+    renderPreview(ctx, { ...st, timeMs: CYCLE_MS * 0.42 });
+  } catch {
+    /* thumbnail is cosmetic */
+  }
+  return c.toDataURL('image/png');
+}
+
+function saveToCollection() {
+  const code = exportShare();
+  if (!code) return null;
+  const entry = collection.save({ name: currentName(), code, thumb: thumbnail() });
+  refreshCollection();
+  toast(`⭐ 已收藏：${entry.name}`, 'ok');
+  return entry.id;
+}
+
+function refreshCollection() {
+  const list = collection.list();
+  ui.colCount.textContent = String(list.length);
+  ui.drawerList.replaceChildren(
+    ...(list.length
+      ? list.map((e) =>
+          h('div', { class: 'drawer-item', 'data-testid': 'collection-item' }, [
+            h('img', { src: e.thumb, alt: '', width: '64', height: '64' }),
+            h('div', { class: 'drawer-meta' }, [h('b', { text: e.name }), h('small', { text: new Date(e.at).toLocaleString('zh-CN', { hour12: false }) })]),
+            h('button', { class: 'pill-btn', type: 'button', text: '载入', onclick: () => { importShare(e.code); ui.drawer.hidden = true; } }),
+            h('button', { class: 'icon-btn', type: 'button', text: '×', title: '删除', onclick: () => { collection.remove(e.id); refreshCollection(); } })
+          ])
+        )
+      : [h('p', { class: 'panel-tip', text: '还没有收藏。画一招后点 ⭐ 收藏。' })])
+  );
+}
+
+function persistLibrary() {
+  library.set({
+    elements: [...S.elements.values()].filter((e) => e.origin === 'fusion' || e.origin === 'custom'),
+    traits: [...S.traits.values()].filter((t) => t.custom)
+  });
+}
+
+/* ======================================================= 自建元素 panel */
+
+const custom = { behavior: 'ember' };
+const behaviorSeg = $('custom-behavior');
+for (const [key, b] of Object.entries(BEHAVIORS)) {
+  behaviorSeg.append(h('button', { type: 'button', class: 'seg-btn', 'data-b': key, 'data-testid': `custom-behavior-${key}`, text: b.label, onclick: () => { custom.behavior = key; syncCustom(); } }));
+}
+
+function customDraft() {
+  return customElement({
+    name: $('custom-name').value || '自建',
+    colors: [$('custom-c0').value, $('custom-c1').value],
+    behavior: custom.behavior,
+    amount: Number($('custom-amount').value)
+  });
+}
+
+function syncCustom() {
+  for (const b of behaviorSeg.children) b.classList.toggle('is-on', b.dataset.b === custom.behavior);
+  const [lo, hi] = BEHAVIORS[custom.behavior].range;
+  $('custom-lo').textContent = lo;
+  $('custom-hi').textContent = hi;
+  $('custom-amount-label').textContent = `行为强度 · ${lo} ⟷ ${hi}`;
+  $('custom-swatch').style.background = `linear-gradient(135deg, ${$('custom-c0').value}, ${$('custom-c1').value})`;
+  S.draftTint = ui.panelCustom.hidden ? null : customDraft();
+  render();
+}
+
+function openCustom(open = true) {
+  ui.panelCustom.hidden = !open;
+  if (open && !$('custom-name').value) $('custom-name').value = `自建${'岚霞曜魄烬澜'[Math.floor(Math.random() * 6)]}`;
+  syncCustom();
+}
+
+function createCustomElement(opts) {
+  const spec = opts ? customElement(opts) : customDraft();
+  if (!S.elements.has(spec.id)) addElement(spec, { persist: true });
+  pulse(spec.id);
+  S.draftTint = null;
+  ui.panelCustom.hidden = true;
+  toast(`炼成自建元素：${spec.name}`, 'fire');
+  if (S.body) model.connect(spec.id, BODY_NODE);
+  render();
+  return spec.id;
+}
+
+$('btn-custom-element').addEventListener('click', () => openCustom(ui.panelCustom.hidden));
+$('custom-close').addEventListener('click', () => openCustom(false));
+$('custom-create').addEventListener('click', () => createCustomElement());
+for (const id of ['custom-c0', 'custom-c1', 'custom-amount', 'custom-name']) $(id).addEventListener('input', syncCustom);
+$('custom-amount').addEventListener('change', () => S.body && play('draft'));
+
+/* ================================================================ render */
+
+function accent() {
+  const tint = S.draftTint ?? S.elements.get(model.tint());
+  if (tint) return tint.colors[1];
+  const traits = model.bodyTraits();
+  const el = traits.map((id) => model.elementOf(id)).find(Boolean);
+  if (el) return S.elements.get(el).colors[1];
+  if (traits.length) return TRAIT_BY_ID[S.traits.get(S.lastTrait ?? traits.at(-1))?.type]?.color ?? DEFAULT_ACCENT;
+  return S.body ? '#8fe8ff' : DEFAULT_ACCENT;
+}
+
+function renderHero() {
+  const n = model.bodyTraits().length;
+  if (!S.body) {
+    ui.step.textContent = '第一步 · 画一笔';
+    ui.title.textContent = '画一笔，成一技';
+    ui.sub.textContent = '在画板上按住划一笔 —— 笔势即招式，笔速即声音';
+  } else if (!n && !model.tint()) {
+    ui.step.textContent = '第二步 · 试色与炼成';
+    ui.title.textContent = currentName();
+    ui.sub.textContent = '把元素拖到预览上试色 · 元素拖到元素上炼成 · 特性接入主体';
+  } else {
+    ui.step.textContent = '第三步 · 旋钮调招';
+    ui.title.textContent = currentName();
+    ui.sub.textContent = `主体干声已锁定 · 叠加 ${currentLayers().length} 层音画 · 🎲 变异出姐妹招`;
+  }
+}
+
+function render() {
+  const a = accent();
+  document.documentElement.style.setProperty('--accent', a);
+  preview.setAccent(a);
+  preview.penColor = a;
+  const has = !!S.body;
+  const n = model.bodyTraits().length;
+  const tint = S.draftTint ?? S.elements.get(model.tint());
+  ui.graph.dataset.state = !has ? 'blank' : n || tint ? 'live' : 'dry';
+  ui.padHint.hidden = has;
+  ui.btnUndo.disabled = !S.history.length;
+  ui.btnMutate.disabled = !has;
+  ui.btnSave.disabled = !has;
+  ui.btnPlay.disabled = !has;
+  if (document.activeElement !== ui.name) ui.name.value = has ? currentName() : '';
+  ui.btnAutoname.hidden = !S.nameCustom;
+
+  if (!has) ui.badge.textContent = '画板 · 128×128';
+  else if (n) ui.badge.textContent = `LIVE · +${n} 特效${tint ? ` · ${tint.name}` : ''}`;
+  else if (tint) ui.badge.textContent = `试色 · ${tint.name}`;
+  else ui.badge.textContent = 'DRY · 主体干声';
+  ui.badge.classList.toggle('is-live', has && (n > 0 || !!tint));
+
+  if (!has) ui.strokeInfo.textContent = '还没有笔迹 —— 画一笔，系统据笔速 / 笔长 / 折角合成主体干声并锁定';
+  else if (S.body.kind === 'preset') ui.strokeInfo.textContent = '预设 · 月牙斩 · 原版干声（三连破空斩 + 空间裂口重击）';
+  else {
+    const p = S.body.sfx;
+    ui.strokeInfo.textContent = `笔长 ${Math.round(p.lengthPx)}px · 笔时 ${p.durationMs}ms · ${TEMPO_LABEL[S.body.analysis.tempo]} · 折角 ${p.corners.length} · 种子 ${(S.body.engine.seed >>> 0).toString(16)}`;
+  }
+  renderHero();
+  renderChips();
+  renderLive();
+}
+
+function renderLive() {
+  ui.ms.textContent = S.body ? `⚡ ${preview.avgFrameMs >= 10 ? preview.avgFrameMs.toFixed(0) : preview.avgFrameMs.toFixed(2)}ms · 实时渲染` : '⚡ --';
+  let status;
+  if (!S.body) status = '待命 · 画一笔即出招';
+  else if (!audio.unlocked) status = '待命 · 轻触解锁音频';
+  else if (preview.isPlaying) status = `监听中 · 主体${currentLayers().length ? ` + ${currentLayers().length} 层` : '干声'}`;
+  else status = '待命 · 点预览重放';
+  if (ui.waveStatus.textContent !== status) ui.waveStatus.textContent = status;
+  ui.bodyCard.classList.toggle('is-playing', preview.isPlaying);
+  ui.audioHint.classList.toggle('is-hidden', audio.unlocked);
+}
+
+function renderChips() {
+  ui.chips.replaceChildren();
+  const tintId = model.tint();
+  const traits = model.bodyTraits();
+  if (!S.body || (!tintId && !traits.length)) {
+    ui.chips.append(h('span', { class: 'chip chip-empty', text: S.body ? '◇ 招式链为空 · 拖元素到预览 / 拖特性到左侧端口' : '◇ 画一笔后开始组合' }));
+    return;
+  }
+  if (tintId) {
+    const e = S.elements.get(tintId);
+    ui.chips.append(h('button', { class: 'chip no-drag', type: 'button', style: `--c:${e.colors[1]}`, 'data-chip': tintId, title: '点击移除试色', onclick: () => model.disconnect(tintId, BODY_NODE) }, [`🎨 ${e.name}`, h('span', { class: 'chip-x', text: '×' })]));
+  }
+  for (const id of traits) {
+    const t = S.traits.get(id);
+    const el = model.elementOf(id);
+    const e = el ? S.elements.get(el) : null;
+    ui.chips.append(h('button', { class: 'chip no-drag', type: 'button', style: `--c:${e ? e.colors[1] : TRAIT_BY_ID[t.type].color}`, 'data-chip': id, title: '点击断开', onclick: () => model.disconnect(id, BODY_NODE) }, [`${TRAIT_BY_ID[t.type].icon} ${e ? `${e.name}·` : ''}${t.custom ? t.name : TRAIT_BY_ID[t.type].short}`, h('span', { class: 'chip-x', text: '×' })]));
+  }
+}
+
+let toastTimer = 0;
+function toast(text, tone = 'info') {
+  ui.toast.textContent = text;
+  ui.toast.dataset.tone = tone;
+  ui.toast.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ui.toast.classList.remove('is-on'), 2400);
+}
+
+function pulse(id) {
+  const card = view.nodeEls.get(id);
+  if (!card) return;
+  card.classList.remove('pulse');
+  void card.offsetWidth;
+  card.classList.add('pulse');
+  card.scrollIntoView?.({ block: 'nearest' });
+}
+
+/* ================================================================ events */
+
+ui.btnPlay.addEventListener('click', () => play('button'));
+ui.btnPreset.addEventListener('click', () => {
+  setBody(crescentBody());
+  play('preset');
+  toast('预设：月牙斩（v1 原版外观与干声）', 'ok');
+});
+ui.btnMutate.addEventListener('click', () => mutate());
+ui.btnUndo.addEventListener('click', () => undo());
+ui.btnSave.addEventListener('click', () => saveToCollection());
+ui.btnCollection.addEventListener('click', () => {
+  refreshCollection();
+  ui.drawer.hidden = !ui.drawer.hidden;
+});
+$('drawer-close').addEventListener('click', () => (ui.drawer.hidden = true));
+ui.btnShare.addEventListener('click', () => openShare());
+$('share-close').addEventListener('click', () => (ui.shareModal.hidden = true));
+ui.shareModal.addEventListener('click', (e) => e.target === ui.shareModal && (ui.shareModal.hidden = true));
+$('share-copy').addEventListener('click', () => copy($('share-code').value, '分享码已复制'));
+$('share-link').addEventListener('click', () => copy(shareLink($('share-code').value), '链接已复制'));
+$('share-import').addEventListener('click', () => {
+  const r = importShare($('share-input').value);
+  if (r.ok) ui.shareModal.hidden = true;
+});
+
+function undo() {
+  const prev = S.history.pop();
+  if (!prev) return null;
+  setBody(prev, { remember: false });
+  play('undo');
+  return prev.key;
+}
+
+function openShare() {
+  const code = exportShare();
+  $('share-code').value = code ?? '（先画一笔，才有可分享的招式）';
+  ui.shareModal.hidden = false;
+}
+
+function shareLink(code) {
+  return `${location.href.split('#')[0]}#s=${code}`;
+}
+
+async function copy(text, msg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(msg, 'ok');
+  } catch {
+    const ta = $('share-code');
+    ta.select();
+    toast('请手动复制（已选中）', 'warn');
+  }
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !e.target.closest('input, textarea, button')) {
+    e.preventDefault();
+    play('key');
+  }
+});
+audio.onChange(() => renderLive());
+new ResizeObserver(() => view.drawWires()).observe(ui.graph);
+for (const list of [ui.elementsList, ui.traitsList]) list.addEventListener('scroll', () => view.drawWires(), { passive: true });
+
+let lastLive = 0;
+preview.onFrame = (now) => {
+  view.drawWires();
+  if (now - lastLive > 200) {
+    lastLive = now;
+    renderLive();
+  }
+};
+
+/* ================================================================== boot */
+
+for (const e of BASE_ELEMENTS) addElement(e, { animate: false });
+for (const t of TRAIT_TYPES) addTraitNode({ id: t.id, type: t.id, name: t.name, dials: defaultDials(t.id), custom: false });
+const lib = library.get();
+for (const e of lib.elements ?? []) if (e?.id && Array.isArray(e.colors)) addElement(e, { animate: false });
+for (const t of lib.traits ?? []) if (t?.id && TRAIT_BY_ID[t.type]) addTraitNode({ ...t, dials: { ...defaultDials(t.type), ...t.dials }, custom: true });
+refreshCollection();
+render();
+preview.start();
+
+function bootFromHash() {
+  const m = location.hash.match(/s=([^&]+)/);
+  if (m) importShare(m[1]);
+}
+bootFromHash();
+window.addEventListener('hashchange', bootFromHash);
+
+/* ============================================================== debug API */
+
+window.yibi = {
+  version: 'alpha',
+  get ready() {
+    return true;
+  },
+  get frames() {
+    return preview.frames;
+  },
+  get vfxErrors() {
+    return [...preview.errors];
+  },
+  get audioUnlocked() {
+    return audio.unlocked;
+  },
+  get audioState() {
+    return audio.state;
+  },
+  unlockAudio: () => audio.unlock(),
+  /** Feed raw pad samples [{x,y,t}] through the same pipeline as a real pen. */
+  drawStroke: (points) => strokeEnded(points, 'api'),
+  loadPreset: () => (setBody(crescentBody()), play('preset'), S.body.key),
+  mutate,
+  undo,
+  fuse: doFuse,
+  createElement: (opts) => createCustomElement(opts),
+  openCustom: (open = true) => openCustom(open),
+  connect: (from, to) => drop(model.resolve(from), model.resolve(to)),
+  disconnect: (from, to) => model.disconnect(from, to),
+  clearConnections: () => model.clear(),
+  setDial,
+  saveTrait,
+  exportShare,
+  importShare,
+  sharePayload,
+  rename: (name) => ((S.nameCustom = String(name).trim() || null), render(), currentName()),
+  getName: currentName,
+  autoName,
+  getBody: () =>
+    S.body && {
+      kind: S.body.kind,
+      key: S.body.key,
+      name: S.body.name,
+      gen: S.body.gen,
+      points: S.body.engine.points?.map((p) => ({ ...p })) ?? null,
+      seed: S.body.engine.seed ?? null,
+      sfxParams: S.body.sfx,
+      tempo: S.body.analysis?.tempo ?? null
+    },
+  getBodyBuffer: () => audio.bodyBuffer,
+  getBodyChecksum: () => audio.current?.checksum ?? null,
+  verifyBodyChecksum: () => audio.verifyChecksum(),
+  getAudioDebug: () => ({
+    state: audio.state,
+    playCount: audio.playCount,
+    lastPlay: audio.lastPlay && { ...audio.lastPlay, bodyBuffer: undefined, usedCurrentBodyBuffer: audio.lastPlay.bodyBuffer === audio.bodyBuffer },
+    lastAutoPlay: S.lastAutoPlay && { ...S.lastAutoPlay, bodyBuffer: undefined, usedCurrentBodyBuffer: S.lastAutoPlay.bodyBuffer === audio.bodyBuffer },
+    lockedBodies: audio.bodies.size
+  }),
+  getGraph: () => model.toJSON(),
+  getElements: () => [...S.elements.values()].map((e) => ({ ...e })),
+  getTraits: () => [...S.traits.values()].map((t) => ({ ...t, dials: { ...t.dials } })),
+  getEngineState: () => engineState(),
+  play,
+  getLastFrameMs: () => preview.lastFrameMs,
+  getAvgFrameMs: () => preview.avgFrameMs,
+  freeze: (t) => (t == null ? preview.unfreeze() : preview.freeze(t)),
+  cycleMs: CYCLE_MS,
+  saveToCollection,
+  listCollection: () => collection.list().map(({ thumb, ...e }) => e),
+  loadFromCollection: (id) => {
+    const e = collection.list().find((x) => x.id === id);
+    return e ? importShare(e.code) : { ok: false };
+  }
+};
+
+};
+__req("app.js");
+})();
+</script>
+</body>
+</html>

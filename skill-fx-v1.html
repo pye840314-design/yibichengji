@@ -1,0 +1,2498 @@
+<!doctype html>
+<!-- skill-fx v1 · packed 2026-11-29T17:02:50.611Z · original work · modules: vfx/index.js, audio.js, meta.js, graph.js, preview.js, app.js -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>次元斩击 · 三层音画连线 | skill-fx v1</title>
+  <meta name="description" content="像素技能特效节点工具：元素 → 特性 → 主体，三层音画连线。原创作品。" />
+  <link rel="icon" href="data:," />
+  <style>
+/* skill-fx v1 — dark navy pixel-art VFX node tool */
+
+:root {
+  --accent: #38c8ff;
+  --bg0: #04060d;
+  --bg1: #070b17;
+  --panel: rgba(13, 19, 36, 0.82);
+  --panel-2: rgba(18, 26, 48, 0.9);
+  --line: rgba(120, 160, 255, 0.16);
+  --text: #e8eefc;
+  --muted: #7f8bab;
+  --dim: #4b5675;
+  --fire: #ff8a2a;
+  --radius: 16px;
+
+  /* layout */
+  --el-w: 200px;
+  --tr-w: 272px;
+  --gap: 88px;
+  --pv: clamp(240px, min(100vh - 360px, 34vw), 460px);
+
+  color-scheme: dark;
+  font-family: 'Source Han Sans SC', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg0);
+  color: var(--text);
+}
+
+body {
+  min-height: 100vh;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 20px 56px;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+/* ------------------------------------------------------------ background */
+
+.bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #0b1328 0%, var(--bg0) 62%); }
+.bg i { position: absolute; display: block; }
+.bg-a {
+  width: 70vw; height: 70vw; left: 38%; top: 18%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 60%);
+  filter: blur(30px);
+  transition: background 0.8s;
+}
+.bg-b {
+  width: 55vw; height: 55vw; left: -18%; top: -12%;
+  background: radial-gradient(circle, rgba(124, 77, 255, 0.18) 0%, transparent 62%);
+  filter: blur(40px);
+}
+.bg-grid {
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(120, 150, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 150, 255, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: radial-gradient(ellipse at 50% 45%, #000 20%, transparent 75%);
+}
+html:has(.graph[data-state='fire']) .bg-a,
+html:has(.graph[data-state='pending-fire']) .bg-a {
+  background: radial-gradient(circle, rgba(255, 110, 30, 0.28) 0%, transparent 60%);
+}
+
+/* ------------------------------------------------------------------ hero */
+
+.hero { text-align: center; margin-bottom: 14px; }
+.step-badge {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, rgba(6, 10, 22, 0.9));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 25%, transparent);
+  transition: color 0.4s, border-color 0.4s;
+}
+.hero-title {
+  margin: 10px 0 4px;
+  font-size: clamp(22px, 2.4vw, 34px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 22px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.hero-sub { margin: 0; color: #b5c0dc; font-size: 13px; letter-spacing: 0.04em; min-height: 1.3em; }
+
+/* ----------------------------------------------------------------- graph */
+
+.graph {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--el-w) var(--tr-w) calc(var(--pv) + 34px);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--gap);
+  row-gap: 18px;
+  align-items: center;
+  touch-action: none;
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.wire { --wc: var(--accent); }
+.wire path { fill: none; }
+.wire-glow { stroke: var(--wc); stroke-width: 9; opacity: 0.28; filter: blur(4px); }
+.wire-core { stroke: var(--wc); stroke-width: 2.6; stroke-linecap: round; filter: drop-shadow(0 0 4px var(--wc)); }
+.wire-flow {
+  stroke: #fff; stroke-width: 2; stroke-linecap: round; opacity: 0.85;
+  stroke-dasharray: 2 22;
+  animation: flow 0.9s linear infinite;
+}
+.wire-hit { stroke: transparent; stroke-width: 22; pointer-events: stroke; cursor: pointer; }
+.wire:hover .wire-core { stroke-width: 4; }
+.wire-drag {
+  --wc: var(--accent);
+  fill: none; stroke: var(--wc); stroke-width: 3; stroke-dasharray: 8 6; stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--wc));
+  animation: flow 0.6s linear infinite reverse;
+}
+@keyframes flow { to { stroke-dashoffset: -24; } }
+
+.col { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 12px; align-self: center; }
+.col-elements { grid-column: 1; grid-row: 2; }
+.col-traits { grid-column: 2; grid-row: 2; }
+.col-body { grid-column: 3; grid-row: 1 / span 2; align-self: start; }
+
+.layer-tag {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 6px;
+  font-size: 12px; font-weight: 700; color: #9fb4e6; letter-spacing: 0.04em;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: rgba(10, 16, 32, 0.8);
+}
+.layer-tag b {
+  display: inline-grid; place-items: center;
+  width: 18px; height: 18px; border-radius: 5px;
+  font-size: 11px; color: #0a0f1d; background: #9fb4e6;
+}
+.col-elements .layer-tag { color: #ffb37a; border-color: rgba(255, 138, 42, 0.3); }
+.col-elements .layer-tag b { background: #ffb37a; }
+
+.col-empty {
+  padding: 26px 14px; text-align: center; color: var(--dim); font-size: 12px; line-height: 1.7;
+  border: 1px dashed rgba(120, 150, 255, 0.18); border-radius: var(--radius);
+  background: rgba(8, 12, 24, 0.5);
+}
+.col-traits .col-empty { min-height: 300px; display: grid; place-items: center; }
+
+/* ------------------------------------------------------------------ forge */
+
+.forge {
+  grid-column: 1 / span 2; grid-row: 1; z-index: 3;
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+  background: var(--panel);
+  border: 1px solid rgba(170, 110, 255, 0.28);
+  box-shadow: 0 0 40px rgba(150, 80, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(8px);
+}
+.forge-tabs { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11px; }
+.forge-tab { padding: 3px 10px; border-radius: 999px; color: var(--muted); background: rgba(255, 255, 255, 0.04); }
+.forge-tab.is-active { color: #fff; background: linear-gradient(90deg, #a24bff, #e04bd8); box-shadow: 0 0 12px rgba(200, 80, 255, 0.5); }
+.forge-meta { margin-left: auto; color: var(--dim); }
+.forge-input {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(190, 120, 255, 0.7);
+  background: rgba(6, 8, 18, 0.9);
+  box-shadow: 0 0 22px rgba(170, 90, 255, 0.25);
+}
+.forge-diamond { color: #c9a3ff; }
+.forge-text { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn-generate {
+  flex: none;
+  min-height: 40px; padding: 0 18px;
+  border: 0; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 800; color: #fff;
+  background: linear-gradient(90deg, #b44bff, #ff4fc4);
+  box-shadow: 0 0 18px rgba(255, 80, 200, 0.55);
+  transition: transform 0.12s, filter 0.2s;
+}
+.btn-generate:hover { filter: brightness(1.12); }
+.btn-generate:active { transform: scale(0.96); }
+.btn-generate.is-done { background: linear-gradient(90deg, #4a3a7a, #5a3b78); box-shadow: none; color: #d9c8ff; }
+
+/* ------------------------------------------------------------------ nodes */
+
+.node {
+  --c: var(--accent);
+  position: relative;
+  padding: 10px 14px 10px 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(20, 28, 52, 0.94), rgba(12, 17, 33, 0.94));
+  border: 1px solid color-mix(in srgb, var(--c) 26%, rgba(255, 255, 255, 0.06));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  cursor: grab;
+  touch-action: none;
+  transition: border-color 0.25s, box-shadow 0.25s, transform 0.15s;
+}
+.node:hover { border-color: color-mix(in srgb, var(--c) 55%, transparent); }
+.node.is-linked, .node.has-input {
+  border-color: color-mix(in srgb, var(--c) 70%, transparent);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--c) 28%, transparent), inset 0 0 18px color-mix(in srgb, var(--c) 8%, transparent);
+}
+.node.is-source, .node.is-armed { transform: scale(1.03); border-color: var(--c); box-shadow: 0 0 30px color-mix(in srgb, var(--c) 45%, transparent); }
+.node.is-armed::after {
+  content: '已选中 · 轻触目标连线';
+  position: absolute; left: 50%; top: -11px; transform: translateX(-50%);
+  padding: 1px 8px; border-radius: 999px; font-size: 10px; white-space: nowrap;
+  color: #071020; background: var(--c);
+}
+.node.drop-ok { outline: 1.5px dashed color-mix(in srgb, var(--c) 70%, white); outline-offset: 4px; }
+.node.drop-hover { transform: scale(1.03); box-shadow: 0 0 34px color-mix(in srgb, var(--c) 60%, transparent); }
+
+.node-head { display: flex; align-items: center; gap: 7px; }
+.node-icon { font-size: 15px; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c) 60%, transparent)); }
+.node-name { font-size: 16px; font-weight: 800; color: var(--c); letter-spacing: 0.03em; }
+.node-en { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; }
+.node-tag { margin: 7px 0 5px; }
+.tag-text {
+  display: inline-block; padding: 2px 9px; border-radius: 6px;
+  font-size: 11px; color: #aeb9d6; background: rgba(255, 255, 255, 0.06);
+}
+.node-dsp { font-size: 11px; font-weight: 700; color: color-mix(in srgb, var(--c) 75%, #8fd); letter-spacing: 0.02em; }
+.node.is-fire { --c: var(--fire) !important; background: linear-gradient(180deg, rgba(52, 24, 12, 0.94), rgba(24, 13, 10, 0.94)); }
+.node.is-fire .tag-text { color: #ffd2a8; background: rgba(255, 120, 40, 0.16); }
+
+.node-element { background: linear-gradient(180deg, rgba(48, 22, 12, 0.92), rgba(22, 12, 10, 0.94)); }
+.node-element .node-name { font-size: 17px; }
+
+/* ports — small visual, big touch target */
+.port {
+  position: absolute; top: 50%;
+  width: 18px; height: 18px; margin-top: -9px;
+  border-radius: 50%;
+  background: #0a0f1e;
+  border: 2.5px solid var(--c, var(--accent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c, var(--accent)) 60%, transparent);
+  cursor: crosshair;
+  z-index: 3;
+  touch-action: none;
+}
+.port::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
+.port::after {
+  content: ''; position: absolute; inset: 3px; border-radius: 50%;
+  background: var(--c, var(--accent)); opacity: 0; transition: opacity 0.2s;
+}
+.port.is-connected::after, .port:hover::after { opacity: 1; }
+.port-out { right: -10px; }
+.port-in { left: -10px; }
+.port.diamond { border-radius: 3px; transform: rotate(45deg); --c: var(--fire); }
+.port.diamond::before, .port.diamond::after { border-radius: 2px; }
+.node-trait .port.diamond { border-color: color-mix(in srgb, var(--fire) 55%, #556); box-shadow: none; }
+.node-trait.has-input .port.diamond { border-color: var(--fire); box-shadow: 0 0 10px var(--fire); }
+.graph.is-wiring .node-trait.drop-ok .port.diamond,
+.graph.is-armed .node-trait.drop-ok .port.diamond { animation: portPulse 0.8s ease-in-out infinite; }
+@keyframes portPulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--fire) 30%, transparent), 0 0 18px var(--fire); } }
+
+.pop-in { animation: popIn 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes popIn { from { opacity: 0; transform: translateY(14px) scale(0.92); } to { opacity: 1; transform: none; } }
+.pulse { animation: nodePulse 0.55s ease-out; }
+@keyframes nodePulse { 30% { box-shadow: 0 0 46px color-mix(in srgb, var(--c, var(--accent)) 70%, transparent); } }
+
+/* ------------------------------------------------------------- body card */
+
+.body-card {
+  --c: var(--accent);
+  position: relative;
+  margin-top: 10px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(16, 24, 44, 0.96), rgba(8, 12, 24, 0.97));
+  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 0 36px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 0 90px color-mix(in srgb, var(--accent) 12%, transparent);
+  transition: border-color 0.5s, box-shadow 0.5s;
+  z-index: 2;
+}
+.body-card.drop-ok { outline: 1.5px dashed color-mix(in srgb, var(--accent) 70%, white); outline-offset: 6px; }
+.body-card.drop-hover { box-shadow: 0 0 60px color-mix(in srgb, var(--accent) 55%, transparent); }
+.body-card.drop-hover .drop-hint, .body-card.drop-ok .drop-hint { opacity: 1; }
+.body-card.pulse { animation: nodePulse 0.55s ease-out; }
+
+.body-port { width: 22px; height: 22px; margin-top: -11px; left: -12px; top: calc(44px + 12px + var(--pv) / 2); }
+.body-port::before { inset: -18px; }
+
+.card-head {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.02);
+  border-radius: 20px 20px 0 0;
+}
+.card-title { font-size: 18px; font-weight: 900; letter-spacing: 0.04em; }
+.card-meta { margin-left: auto; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted); }
+
+.preview-wrap {
+  position: relative;
+  margin: 12px auto 0;
+  width: var(--pv); height: var(--pv);
+  border-radius: 12px;
+  background: #05070d;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+  overflow: hidden;
+}
+.preview {
+  display: block; width: 100%; height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.preview-wrap.flash::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 80%, white);
+  animation: flashOut 0.5s ease-out forwards;
+}
+@keyframes flashOut { to { opacity: 0; } }
+
+.badge {
+  position: absolute; top: 10px; right: 10px;
+  padding: 4px 10px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+  color: var(--accent);
+  background: rgba(4, 8, 18, 0.85);
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 30%, transparent);
+  pointer-events: none;
+}
+.badge.is-live::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; vertical-align: 1px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+.replay-hint, .drop-hint {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  padding: 3px 10px; border-radius: 999px; font-size: 11px; white-space: nowrap;
+  color: #9fb0d6; background: rgba(4, 8, 18, 0.7);
+  opacity: 0; transition: opacity 0.25s; pointer-events: none;
+}
+.preview-wrap:hover .replay-hint { opacity: 1; }
+.drop-hint { bottom: auto; top: 50%; font-size: 14px; color: #fff; background: color-mix(in srgb, var(--accent) 40%, rgba(0, 0, 0, 0.6)); }
+
+/* waveform */
+.wave { padding: 10px 14px 4px; }
+.wave-head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; white-space: nowrap; min-width: 0; }
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.eq i { width: 3px; height: 30%; background: var(--accent); border-radius: 1px; }
+.is-playing .eq i { animation: eq 0.5s ease-in-out infinite alternate; }
+.eq i:nth-child(2) { animation-delay: -0.2s !important; }
+.eq i:nth-child(3) { animation-delay: -0.35s !important; }
+.eq i:nth-child(4) { animation-delay: -0.1s !important; }
+@keyframes eq { from { height: 20%; } to { height: 100%; } }
+.wave-status { color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lock-tag { flex: none; font-size: 10.5px; color: var(--muted); padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.05); }
+.ms-pill {
+  margin-left: auto;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, rgba(4, 8, 18, 0.9));
+  white-space: nowrap;
+}
+.wave-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.btn-play {
+  flex: none; width: 40px; height: 40px; border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, #070b16);
+  color: #fff; font-size: 14px; cursor: pointer;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.btn-play:active { transform: scale(0.93); }
+.waveform {
+  flex: 1; min-width: 0; height: 40px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.wave-note { margin: 6px 0 0; font-size: 11px; color: var(--dim); }
+
+/* chips */
+.chips { display: flex; flex-wrap: nowrap; gap: 6px; padding: 8px 14px 14px; min-height: 46px; overflow-x: auto; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip {
+  --c: var(--accent);
+  display: inline-flex; align-items: center; gap: 4px;
+  flex: none; min-height: 28px; padding: 0 9px;
+  border-radius: 999px; font: inherit; font-size: 11.5px; font-weight: 700; white-space: nowrap;
+  color: var(--c);
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: color-mix(in srgb, var(--c) 10%, rgba(4, 8, 18, 0.9));
+  cursor: pointer;
+  animation: popIn 0.35s ease-out both;
+}
+.chip-x { opacity: 0.45; margin-left: 2px; }
+.chip:hover .chip-x { opacity: 1; }
+.chip-empty { color: var(--dim); border-style: dashed; border-color: rgba(120, 150, 255, 0.2); background: transparent; cursor: default; animation: none; }
+
+/* ------------------------------------------------------------- overlays */
+
+.dsp-pill {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+  padding: 7px 16px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+  background: rgba(8, 12, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+}
+.audio-hint {
+  position: fixed; right: 16px; bottom: 14px;
+  padding: 6px 12px; border-radius: 999px; font-size: 12px;
+  color: #cbd6f2; background: rgba(8, 12, 24, 0.9); border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: opacity 0.4s; z-index: 5;
+}
+.audio-hint.is-hidden { opacity: 0; pointer-events: none; }
+.toast {
+  position: fixed; right: 16px; top: 14px; transform: translateY(-30px);
+  max-width: min(360px, 40vw);
+  padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: rgba(10, 16, 32, 0.95); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  color: var(--text); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; z-index: 10;
+}
+.toast.is-on { opacity: 1; transform: none; }
+.toast[data-tone='warn'] { border-color: #ff6b6b; color: #ffd0d0; }
+.toast[data-tone='fire'] { border-color: var(--fire); color: #ffd9b8; }
+
+/* --------------------------------------------------------- responsive */
+
+@media (max-width: 1500px) {
+  :root { --el-w: 184px; --tr-w: 250px; --gap: 64px; }
+}
+@media (max-width: 1240px) {
+  :root { --el-w: 166px; --tr-w: 236px; --gap: 52px; --pv: clamp(240px, min(100vh - 340px, 36vw), 440px); }
+  .node { padding: 9px 12px 9px 14px; }
+  .node-name { font-size: 15px; }
+  .node-en { font-size: 9.5px; }
+  .forge-text { font-size: 13px; }
+  .forge-meta { display: none; }
+}
+@media (max-height: 860px) {
+  :root { --pv: clamp(240px, min(100vh - 420px, 36vw), 440px); }
+  body { padding-top: 10px; }
+  .hero { margin-bottom: 8px; }
+  .hero-title { margin: 6px 0 2px; font-size: 24px; }
+  .hero-sub { font-size: 12px; }
+  .col { gap: 9px; }
+  .node-tag { margin: 5px 0 4px; }
+  .wave-note { display: none; }
+  .chips { padding-bottom: 10px; }
+}
+@media (max-width: 900px) {
+  :root { --gap: 36px; --el-w: 150px; --tr-w: 210px; --pv: clamp(220px, 40vw, 360px); }
+  .node-en { display: none; }
+}
+
+</style>
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i class="bg-a"></i><i class="bg-b"></i><i class="bg-grid"></i></div>
+
+  <header class="hero">
+    <div class="step-badge" id="step-badge" data-testid="step-badge">01 · 特效主体原声</div>
+    <h1 class="hero-title" id="hero-title">次元斩击 · 原始干声基准</h1>
+    <p class="hero-sub" id="hero-sub">三连斩击 + 空间撕裂 · 后续挂载绝不改动原声</p>
+  </header>
+
+  <main class="graph" id="graph" data-testid="graph" data-state="dry">
+    <!-- generator (特性铸造) -->
+    <section class="forge no-drag" aria-label="特性铸造">
+      <div class="forge-tabs">
+        <span class="forge-tab">✦ 主体铸造</span>
+        <span class="forge-tab is-active">◇ 特性铸造</span>
+        <span class="forge-meta">4X · 物理内核 + 声学骨架</span>
+      </div>
+      <div class="forge-input">
+        <span class="forge-diamond">◇</span>
+        <span class="forge-text" id="forge-text">残影 · 空间故障 · 黑白冲击帧 · 极光星芒</span>
+        <button class="btn-generate" id="btn-generate" data-testid="btn-generate-traits" type="button">↵ 生成特性</button>
+      </div>
+    </section>
+
+    <!-- 元素层 -->
+    <section class="col col-elements" id="col-elements" aria-label="元素层">
+      <div class="layer-tag"><b>1</b> 元素层 · Elements</div>
+      <div class="col-empty">生成特性后<br />解锁元素注入</div>
+    </section>
+
+    <!-- 特性层 -->
+    <section class="col col-traits" id="col-traits" aria-label="特性层">
+      <div class="layer-tag"><b>2</b> 特性层 · Traits</div>
+      <div class="col-empty">点击「生成特性」<br />批量生成 4 大独立音画特性</div>
+    </section>
+
+    <!-- 特效主体 -->
+    <section class="col col-body" aria-label="特效主体">
+      <div class="layer-tag"><b>3</b> 特效主体 · Effect Body</div>
+      <article class="body-card" id="body-card" data-testid="node-body">
+        <div class="port port-in body-port" data-dir="in" title="特性输入：把特性拖到这里"></div>
+        <header class="card-head">
+          <span class="card-title" id="body-name">✦ 次元斩击</span>
+          <span class="card-meta" id="body-meta">DIMENSIONAL SLASH · 128×128</span>
+        </header>
+        <div class="preview-wrap" id="preview-wrap" title="点击重放斩击">
+          <canvas class="preview" id="preview" data-testid="preview" width="128" height="128" aria-label="128×128 像素特效预览"></canvas>
+          <div class="badge" id="badge" data-testid="badge-live">DRY · 原始主体</div>
+          <div class="replay-hint">点击预览 · 重放斩击</div>
+          <div class="drop-hint">松手接入主体</div>
+        </div>
+        <section class="wave">
+          <div class="wave-head">
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="wave-status" id="wave-status">待命 · 连线启动音效</span>
+            <span class="lock-tag">🔒 主体干声锁定</span>
+            <span class="ms-pill" id="ms-readout" data-testid="ms-readout">⚡ --ms · 原声干轨</span>
+          </div>
+          <div class="wave-row">
+            <button class="btn-play" id="btn-play" data-testid="btn-play" type="button" aria-label="播放 / 重放">▶</button>
+            <canvas class="waveform" id="waveform" data-testid="waveform" aria-label="主体干声波形"></canvas>
+          </div>
+          <p class="wave-note" id="wave-note">等待挂载特性节点…（当前为纯主体干声）</p>
+        </section>
+        <footer class="chips" id="chips" aria-label="已接入特性"></footer>
+      </article>
+    </section>
+  </main>
+
+  <div class="dsp-pill" id="dsp-pill">🎧 干声骨架：三连破空斩 + 空间裂口重击</div>
+  <div class="audio-hint" id="audio-hint">🔈 轻触任意处解锁音频</div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+(() => {
+'use strict';
+const __mods = Object.create(null);
+const __cache = Object.create(null);
+function __req(id) {
+  if (__cache[id]) return __cache[id];
+  const ex = (__cache[id] = Object.create(null));
+  const def = (name, get) => Object.defineProperty(ex, name, { get, enumerable: true });
+  __mods[id](ex, def);
+  return ex;
+}
+// ---- vfx/index.js
+__mods["vfx/index.js"] = function (__exports, __def) {
+__def("renderPreview", () => renderPreview);
+__def("resetVfx", () => resetVfx);
+__def("BODY", () => BODY);
+__def("TRAITS", () => TRAITS);
+__def("ELEMENTS", () => ELEMENTS);
+const BODY = {
+  id: 'dimensional-slash',
+  name: '次元斩击',
+  en: 'DIMENSIONAL SLASH',
+  size: 128
+};
+
+const TRAITS = [
+  { id: 'afterimage', name: '残影拖尾', en: 'AfterImage', dsp: '多插头元素残影回声' },
+  { id: 'glitch-tear', name: '空间故障撕裂', en: 'GlitchTear', dsp: '像素扫描切片错位' },
+  { id: 'impact-frame', name: '黑白冲击帧', en: 'ImpactFrame', dsp: '撞击前真空抽空重锤' },
+  { id: 'cross-flare', name: '极光星芒', en: 'CrossFlare', dsp: '星芒金属清鸣回闪' }
+];
+
+const ELEMENTS = [
+  { id: 'fire', name: '火元素', en: 'Fire' }
+];
+
+// One indexed-color cel is composed back to front and submitted in one canvas write.
+const SIZE = BODY.size;
+const CYCLE = 1080;
+const FIELD = SIZE * SIZE;
+const SWATCHES = [
+  '#090d16',
+  // Body, from the chipped inner lip to the honed outer edge.
+  '#162943', '#173e7d', '#2356bd', '#397eea', '#28addc', '#56e1ef', '#a3f8fa', '#f2ffff',
+  // Two densities of blue echo.
+  '#0e1c30', '#132e50', '#18507b', '#247da4', '#40adc5',
+  // Embers, flame shadow, vermilion, orange, gold and incandescent yellow.
+  '#261922', '#582332', '#962f27', '#da4225', '#ff782a', '#ffba46', '#ffdf78', '#fff2b0',
+  // Scan-line fringes, fractured silver, and flare light.
+  '#983957', '#44bad2', '#253446', '#617888', '#b9d1d7', '#fbffff', '#83edfc', '#11151d',
+];
+const ICE = [1, 2, 3, 4, 5, 6, 7, 8];
+const FLAME = [16, 17, 18, 18, 19, 20, 21, 21];
+const CINDER = [14, 15, 15, 16, 16, 17, 18, 19];
+const ECHO = [9, 10, 10, 11, 11, 12, 13, 6];
+const FAR_ECHO = [9, 9, 10, 10, 11, 11, 12, 12];
+const SILVER = [29, 29, 24, 25, 26, 27, 27, 27];
+const WHITE_HOT = [3, 4, 6, 7, 7, 8, 8, 8];
+
+// Pack native-order RGBA words once. Each source pixel stays opaque.
+const rgbaBytes = Uint8ClampedArray.from(SWATCHES.flatMap(hex => [
+  parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16),
+  parseInt(hex.slice(5, 7), 16), 255,
+]));
+const rgba = new Uint32Array(rgbaBytes.buffer);
+const pixels = new Uint8Array(FIELD);
+const row = new Uint8Array(SIZE);
+const buffers = new WeakMap();
+const clamp = n => Math.min(1, Math.max(0, n));
+const ease = n => { const s = clamp(n); return s * s * (3 - 2 * s); };
+
+function grain(x, y, salt = 0) {
+  let bits = Math.imul(x + 17, 1597334677) ^ Math.imul(y + 51, 3812015801) ^ salt;
+  bits = Math.imul(bits ^ (bits >>> 15), 2246822519);
+  return ((bits ^ (bits >>> 13)) >>> 0) / 4294967296;
+}
+
+function dot(x, y, ink) {
+  if (x >= 0 && y >= 0 && x < SIZE && y < SIZE) pixels[y * SIZE + x] = ink;
+}
+
+// Equal-distance stations along an asymmetric hooked path. Store the closest
+// station, normal distance and fixed engraving texture of each nearby texel.
+const path = [];
+const segments = [
+  [[17, 69], [38, 49], [67, 23], [86, 34]],
+  [[86, 34], [102, 40], [104, 55], [99, 69]],
+  [[99, 69], [95, 83], [87, 95], [69, 95]],
+];
+let distance = 0;
+for (const [a, b, c, d] of segments) {
+  for (let i = 0; i <= 120; i++) {
+    const t = i / 120, s = 1 - t;
+    const at = k => s ** 3 * a[k] + 3*s*s*t*b[k] + 3*s*t*t*c[k] + t**3*d[k];
+    const x = at(0), y = at(1);
+    const prev = path[path.length - 1];
+    if (prev) {
+      const step = Math.hypot(x - prev.x, y - prev.y);
+      if (step < 0.001) continue;
+      distance += step;
+    }
+    const dx = s*s*(b[0]-a[0]) + 2*s*t*(c[0]-b[0]) + t*t*(d[0]-c[0]);
+    const dy = s*s*(b[1]-a[1]) + 2*s*t*(c[1]-b[1]) + t*t*(d[1]-c[1]);
+    const length = Math.hypot(dx, dy);
+    path.push({ x, y, nx: dy / length, ny: -dx / length, length: distance, texels: [] });
+  }
+}
+const nearest = new Int16Array(FIELD).fill(-1);
+const squared = new Float32Array(FIELD).fill(Infinity);
+for (let i = 0; i < path.length; i++) {
+  const p = path[i];
+  p.u = p.length / distance;
+  for (let y = Math.floor(p.y)-10; y <= Math.ceil(p.y)+10; y++) {
+    for (let x = Math.floor(p.x)-10; x <= Math.ceil(p.x)+10; x++) {
+      const delta = (x-p.x)**2 + (y-p.y)**2;
+      const pos = y*SIZE+x;
+      if (delta < 110 && delta < squared[pos]) {
+        nearest[pos] = i;
+        squared[pos] = delta;
+      }
+    }
+  }
+}
+for (let pos = 0; pos < FIELD; pos++) {
+  const p = path[nearest[pos]];
+  if (!p) continue;
+  const x = pos % SIZE, y = Math.floor(pos / SIZE);
+  const n = (x - p.x)*p.nx + (y - p.y)*p.ny;
+  p.texels.push({ x, y, n, noise: grain(x, y), fleck: grain(x >> 1, y >> 1, 31) });
+}
+
+function pose(ms) {
+  if (ms <= 0 || ms >= 1050) return null;
+  const rise = ease(ms / 450);
+  const collapse = ease((ms - 525) / 525);
+  return {
+    start: 0.095 + 0.070 * ease((ms-292)/172) + 0.805 * collapse,
+    end: 0.10 + 0.62 * ease(ms / 300) + 0.275 * ease((ms-260) / 270),
+    width: (0.25 + 0.75 * ease(ms / 210)) * (1 - 0.98 * collapse),
+    dx: Math.round(-7 * (1-rise) + 2*collapse),
+    dy: Math.round(6 * (1-rise) + 2*collapse),
+    ms,
+  };
+}
+
+function blade(pose, palette, echo = 0, hit = false) {
+  if (!pose) return;
+  const {start, end, width} = pose;
+  if (end - start < 0.012) return;
+  const shrink = 1 - 0.058 * echo;
+  const dx = pose.dx - Math.round(echo*3), dy = pose.dy + Math.round(echo*5);
+  for (const p of path) {
+    if (p.u <= start || p.u >= end) continue;
+    const t = (p.u - start) / (end - start);
+    // The left extremity is a drawn-out hairline. The forward tip hooks back
+    // sharply. Both boundaries meet at a single point.
+    const profile = Math.pow(Math.sin(Math.PI * t), 0.67) * (0.52 + 0.85*t);
+    // The impact cel smears two broad faces across the tail and the hook.
+    const contact = hit ? 3.8 * Math.sin(Math.PI*t)**0.7 * Math.cos(Math.PI*t)**2 : 0;
+    const half = (0.28 + 7.95*width*profile + contact) * (1 - 0.17*echo);
+    const spine = 1.1 * Math.sin(Math.PI * (t*1.5 - 0.24));
+    for (const {x, y, n, noise, fleck} of p.texels) {
+      const v = (n-spine) / half;
+      if (Math.abs(v) > 1.02 || (Math.abs(v) > 0.9 && noise < 0.25)) continue;
+      // Bent comb marks on the trailing edge break into individual chips
+      // around the curved mirror-bright cutting face.
+      const tooth = (p.length - 0.68*n + 0.016*n*n) % 2.63;
+      if (t < 0.74 && v > -0.52 + t*1.74 && tooth < (hit ? 0.40 : 0.94)) continue;
+      if (echo && (noise < 0.037*echo || (v < -0.28 && fleck < 0.15))) continue;
+      const face = v + (noise-0.5)*0.23 + (fleck-0.5)*0.17;
+      let shade = face < -0.88 ? 0 : face < -0.68 ? 2 : face < -0.30 ? 3 :
+        face < 0.03 ? 4 : face < 0.44 ? 5 : face < 0.67 ? 6 : 7;
+      if (noise < 0.12 && face > -0.65) shade = fleck < 0.42 ? 0 : Math.max(1, shade-3);
+      if (v < -0.5 && noise < 0.06) continue;
+      dot(Math.round(65+(x-65)*shrink)+dx, Math.round(68+(y-68)*shrink)+dy, palette[shade]);
+    }
+  }
+}
+
+function atFraction(pose, fraction) {
+  const u = pose.start + (pose.end - pose.start)*fraction;
+  let lo = 0, hi = path.length-1;
+  while (lo < hi) {
+    const mid = (lo+hi) >>> 1;
+    if (path[mid].u < u) lo = mid+1;
+    else hi = mid;
+  }
+  return path[lo];
+}
+
+// Narrow, leaning tongues with a dark red heel and a stepped golden center.
+function fireWake(p, ms, strength) {
+  if (!p) return;
+  for (let i = 0; i < 10; i++) {
+    const anchor = atFraction(p, (i + 0.55)/10.5);
+    const flutter = Math.sin(ms/70 + 2.1*i);
+    const length = Math.round((6 + 12*grain(i, 3) + 3*flutter) * strength);
+    const x = anchor.x + p.dx - 5 + anchor.nx;
+    const y = anchor.y + p.dy + 6 + anchor.ny;
+    for (let j = length; j > 0; j--) {
+      const t = j/length;
+      const px = Math.round(x - (6 + 8*grain(i, 5))*t + (1.6+flutter)*Math.sin(t*6+i)*t);
+      const py = Math.round(y + 2*Math.sin(t*4) - j*0.85);
+      const spread = Math.round((1-t)**0.8*(2.4+1.8*grain(i, 6)));
+      for (let k = -spread; k <= spread; k++) {
+        dot(px+k, py, k === -spread && spread > 1 ? 17 : (Math.abs(k) <= spread/2 && t < 0.68 ? 20 : 18));
+      }
+    }
+    const age = (ms/390 + grain(i, 9)) % 1;
+    const ex = Math.round(x - 6 - age*(7+10*grain(i, 12)));
+    const ey = Math.round(y + 2 - age*17);
+    if (strength > 0.25 && age < strength) {
+      dot(ex, ey, age < 0.48 ? 20 : 18);
+      if (i % 4 === 0) dot(ex+1, ey+1, 17);
+    }
+  }
+}
+
+// A two-step ember halo is drawn only into empty pixels. Its source swatches
+// stay brighter than both halo swatches, so the fringe cannot grow recursively.
+function emberHalo() {
+  const hot = ink => ink >= 18 && ink <= 21;
+  for (let y = 3; y < SIZE-3; y++) {
+    for (let x = 3; x < SIZE-3; x++) {
+      const pos = y*SIZE+x;
+      if (pixels[pos]) continue;
+      if (hot(pixels[pos-1]) || hot(pixels[pos+1]) ||
+          hot(pixels[pos-SIZE]) || hot(pixels[pos+SIZE])) {
+        pixels[pos] = (x+y)%3 === 0 ? 15 : 14;
+      } else if ((x+y)%2 === 0 && (hot(pixels[pos-3]) || hot(pixels[pos+3]) ||
+          hot(pixels[pos-3*SIZE]) || hot(pixels[pos+3*SIZE]))) {
+        pixels[pos] = 14;
+      }
+    }
+  }
+}
+
+function strayChips(p, ms) {
+  for (let i = 0; i < 7; i++) {
+    const life = (ms/315 + grain(i, 8)) % 1;
+    if (life > p.width*0.85 || ms < 100) continue;
+    const anchor = atFraction(p, 0.1 + grain(i, 13)*0.8);
+    const offset = (6 + life*6) * (i%3 === 0 ? -1 : 1);
+    const x = Math.round(anchor.x + p.dx + offset*anchor.nx - life*3);
+    const y = Math.round(anchor.y + p.dy + offset*anchor.ny);
+    dot(x, y, life < 0.25 ? 7 : life < 0.46 ? 5 : 2);
+  }
+}
+
+const TEARS = [[0.21,3,5], [0.55,2,-7], [0.69,4,7], [0.90,2,-5]];
+function tear(p, ms) {
+  if (!p || ms < 158 || ms > 793) return;
+  const frame = Math.floor(ms / 65);
+  for (let i = 0; i < TEARS.length; i++) {
+    const [fraction, height, shift] = TEARS[i];
+    const anchor = atFraction(p, fraction);
+    const y0 = Math.round(anchor.y + p.dy + (frame%3-1)*2);
+    const dx = (frame+i)%4 === 0 ? -shift : shift;
+    for (let y = y0; y < y0+height; y++) {
+      const start = y*SIZE;
+      row.set(pixels.subarray(start, start+SIZE));
+      pixels.fill(0, start, start+SIZE);
+      for (let x = 0; x < SIZE; x++) {
+        if (!row[x]) continue;
+        if (y === y0 && !row[x-1]) dot(x+dx-2,y,22);
+        if (y === y0 && !row[x+1]) dot(x+dx+2,y,23);
+        // A missing run of pixels exposes the gap behind each displaced slice.
+        if (y !== y0 || (x+frame*3)%17 > 5) dot(x+dx,y,row[x]);
+      }
+    }
+    if ((i+frame)%2 === 0) {
+      const x0 = Math.round(anchor.x+p.dx);
+      for (let k = 3; k < 9 + 9*grain(i,frame); k++)
+        dot(x0+Math.sign(dx)*k, y0, k < 9 ? 7 : 23);
+    }
+  }
+}
+
+function fractures(p, ms) {
+  // Splinters open out from the negative space at contact.
+  const force = Math.sin(Math.PI * clamp((ms - 350)/124));
+  if (!p || force <= 0.04) return;
+  for (let i = 0; i < 8; i++) {
+    const angle = i*Math.PI/4 + (grain(i,4)-0.5)*0.13;
+    const reach = Math.round((12+8*grain(i,3))*force);
+    for (let j = 0; j < reach; j++) {
+      const r = 12 + j + (1-force)*4;
+      const x = Math.round(65 + Math.cos(angle)*r*1.12);
+      const y = Math.round(65 + Math.sin(angle)*r);
+      dot(x, y, j < 2 ? 25 : 27);
+      if (j > reach*0.64 && j < reach*0.90) dot(x, y+1, 26);
+    }
+  }
+}
+
+const STARS = [[0.14,0.67,0.2], [0.34,1.00,0], [0.57,0.67,0.13], [0.83,0.68,0.31]];
+function stars(p, ms, impact) {
+  if (!p) return;
+  const attack = ease((ms-120)/185);
+  const release = 1-ease((ms-530)/310);
+  for (const [fraction, scale, phase] of STARS) {
+    const point = atFraction(p, fraction);
+    const x = Math.round(point.x + p.dx + point.nx*8*p.width);
+    const y = Math.round(point.y + p.dy + point.ny*8*p.width);
+    const flicker = 0.79 + 0.21*Math.cos((ms/320 + phase)*Math.PI*2);
+    const power = attack * release * scale * (impact ? 1 : flicker);
+    if (power < 0.10) continue;
+    const radius = Math.ceil(17*power);
+    for (let b = -radius; b <= radius; b++) {
+      for (let a = -radius; a <= radius; a++) {
+        const r2 = (a*a+b*b)/(radius*radius);
+        const pos = (y+b)*SIZE+x+a;
+        if (r2 < 1 && pixels[pos] === 0 && (a+b)%2 === 0 && grain(a,b) > 0.24+r2*0.70)
+          dot(x+a, y+b, r2 < 0.15 ? 11 : r2 < 0.52 ? 10 : 9);
+      }
+    }
+    const arms = [[1,0,39], [0,1,18], [1,1,8], [1,-1,8]];
+    for (const [ax, ay, length] of arms) {
+      const reach = Math.round(length*power);
+      for (let j = -reach; j <= reach; j++) {
+        if (x+ax*j > 124) continue;
+        dot(x+ax*j, y+ay*j, Math.abs(j) < reach*0.6 ? 27 : (ay === 0 ? 28 : 7));
+      }
+    }
+    if (power > 0.48) {
+      for (let b=-2; b<=2; b++)
+        for (let a=-2; a<=2; a++) if (Math.abs(a)+Math.abs(b) <= 2) dot(x+a,y+b,27);
+    }
+  }
+}
+
+function renderPreview(ctx, state) {
+  const started = performance.now();
+  const time = state?.timeMs ?? 0;
+  const ms = ((time % CYCLE) + CYCLE) % CYCLE;
+  const p = pose(ms);
+  const traits = state?.traits ?? [];
+  const has = id => traits.some(trait => trait.id === id);
+  const echo = has('afterimage');
+  const fire = traits.some(trait => trait.id === 'afterimage' && trait.elementId === 'fire');
+  const flare = has('cross-flare');
+  const impact = has('impact-frame') && ms >= 348 && ms < 474;
+  pixels.fill(0);
+
+  if (echo) {
+    for (let i = 3; i > 0; i--) {
+      // At contact the echoes tighten into one briefly overexposed silhouette.
+      const spacing = impact ? 0.40 : 1;
+      const ghost = pose((ms-i*46*spacing+CYCLE)%CYCLE);
+      const cold = i === 1 ? (impact ? WHITE_HOT : ECHO) : FAR_ECHO;
+      blade(ghost, fire ? (i === 1 ? FLAME : CINDER) : cold, i*spacing);
+    }
+    if (fire && p) fireWake(pose(ms-52), ms, p.width);
+  }
+  if (p) {
+    const lit = flare && ms > 170 && ms < 770;
+    blade(p, lit ? WHITE_HOT : ICE, 0, impact);
+    // The nearest burning echo overlaps the previous part of the sweep,
+    // leaving the forward point and a sliver of cold steel exposed.
+    if (fire) blade(pose(ms-25), FLAME, 0.36, impact);
+    strayChips(p, ms);
+  }
+  if (fire) emberHalo();
+  if (has('glitch-tear')) tear(p, ms);
+  if (impact) {
+    const negative = ms < 373;
+    // Invert locally on the first contact cel. Leave open air around the blade.
+    for (let i = 0; i < FIELD; i++) {
+      const value = pixels[i];
+      if (!value) continue;
+      const power = value <= 8 ? value-1 : value <= 13 ? value-8 :
+        value <= 21 ? value-14 : 5;
+      if (value === 14 || value === 15) {
+        pixels[i] = 29;
+        continue;
+      }
+      const x = i % SIZE, y = Math.floor(i / SIZE);
+      const shard = grain((x+(y>>1))>>2, y>>1, 64);
+      const split = shard < 0.11 && grain(x,y) > 0.12;
+      pixels[i] = split ? (negative ? 27 : 29) : SILVER[negative ? 7-power : power];
+    }
+    fractures(p, ms);
+  }
+  if (flare) stars(p, ms, impact);
+
+  let buffer = buffers.get(ctx);
+  if (!buffer) {
+    const image = ctx.createImageData(SIZE, SIZE);
+    buffer = { image, words: new Uint32Array(image.data.buffer) };
+    buffers.set(ctx, buffer);
+  }
+  for (let i = 0; i < FIELD; i++) buffer.words[i] = rgba[pixels[i]];
+  ctx.putImageData(buffer.image, 0, 0);
+  return { frameMs: performance.now() - started };
+}
+
+// The graph can call this hook freely. Cels depend solely on the supplied state.
+function resetVfx() {}
+
+};
+
+// ---- audio.js
+__mods["audio.js"] = function (__exports, __def) {
+__def("AudioEngine", () => AudioEngine);
+__def("BODY_SFX_ID", () => BODY_SFX_ID);
+__def("BODY_TIMING", () => BODY_TIMING);
+// src/audio.js — WebAudio for skill-fx.
+//
+// Truth rules (CONTRACT.md · Audio truth):
+//   * ONE locked body dry SFX ("主体干声锁定"). It is synthesized exactly once
+//     into BODY_BUFFER at module load and never rebuilt, retuned or replaced.
+//   * Traits / elements LAYER their own short SFX on a separate bus.
+//   * The AudioContext is unlocked on the first pointerdown / click / touch / key.
+//
+// All synthesis is done by hand into Float32Arrays (deterministic, seeded),
+// so the body buffer exists synchronously before any user gesture and the
+// waveform can be drawn immediately.
+
+const SR = 44100;
+const BODY_SFX_ID = 'body-dry:dimensional-slash:v1';
+
+/* ------------------------------------------------------------------ DSP utils */
+
+function rng(seed) {
+  // mulberry32 — tiny deterministic PRNG
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Chamberlin state-variable filter, returns {bp, lp, hp} per sample. */
+function makeSvf() {
+  let low = 0;
+  let band = 0;
+  return (input, fc, q) => {
+    const f = 2 * Math.sin((Math.PI * Math.min(fc, SR / 6)) / SR);
+    low += f * band;
+    const high = input - low - q * band;
+    band += f * high;
+    return { lp: low, bp: band, hp: high };
+  };
+}
+
+function makeStereo(seconds) {
+  const n = Math.ceil(seconds * SR);
+  return [new Float32Array(n), new Float32Array(n)];
+}
+
+function normalize(chs, peak = 0.9) {
+  let m = 0;
+  for (const ch of chs) for (let i = 0; i < ch.length; i++) m = Math.max(m, Math.abs(ch[i]));
+  if (m < 1e-6) return chs;
+  const k = peak / m;
+  for (const ch of chs) for (let i = 0; i < ch.length; i++) ch[i] *= k;
+  return chs;
+}
+
+function toBuffer(chs) {
+  const buf = new AudioBuffer({ length: chs[0].length, numberOfChannels: chs.length, sampleRate: SR });
+  chs.forEach((data, c) => buf.copyToChannel(data, c));
+  return buf;
+}
+
+function addPan(chs, i, v, pan) {
+  // equal-power pan, pan in [-1, 1]
+  const a = ((pan + 1) * Math.PI) / 4;
+  chs[0][i] += v * Math.cos(a);
+  chs[1][i] += v * Math.sin(a);
+}
+
+/* ------------------------------------------------------------ body dry synth */
+
+/** Hit timings shared with the trait layers so they line up with the body. */
+const BODY_TIMING = {
+  swishes: [0.0, 0.15, 0.3], // 三连破空斩
+  crack: 0.5, // 空间裂口重击
+  length: 1.25
+};
+
+/** A filtered-noise air slash with a sweeping band and a faint metallic zing. */
+function swish(chs, rand, t0, dur, f0, f1, gain, pan0, pan1) {
+  const svf = makeSvf();
+  const s0 = Math.floor(t0 * SR);
+  const n = Math.floor(dur * SR);
+  let ph = 0;
+  for (let k = 0; k < n && s0 + k < chs[0].length; k++) {
+    const x = k / n;
+    const env = x < 0.22 ? Math.pow(x / 0.22, 2) : Math.exp(-(x - 0.22) * 6.5);
+    const fc = f0 * Math.pow(f1 / f0, x);
+    const { bp, hp } = svf(rand() * 2 - 1, fc, 0.55);
+    ph += (2 * Math.PI * fc * 1.9) / SR;
+    const zing = Math.sin(ph) * 0.05 * env;
+    addPan(chs, s0 + k, (bp * 0.9 + hp * 0.12 + zing) * env * gain, pan0 + (pan1 - pan0) * x);
+  }
+}
+
+/** Space-crack impact: click + low thump + ripping crackle tail. */
+function crack(chs, rand, t0) {
+  const s0 = Math.floor(t0 * SR);
+  const svf = makeSvf();
+  const svf2 = makeSvf();
+  let ph = 0;
+  let gate = 1;
+  const n = Math.floor(0.7 * SR);
+  for (let k = 0; k < n && s0 + k < chs[0].length; k++) {
+    const t = k / SR;
+    // transient click
+    const click = k < 220 ? (rand() * 2 - 1) * Math.exp(-k / 40) * 1.4 : 0;
+    // thump with pitch drop
+    const f = 38 + 90 * Math.exp(-t * 22);
+    ph += (2 * Math.PI * f) / SR;
+    const thump = Math.tanh(Math.sin(ph) * 2.2) * Math.exp(-t * 7.5) * 0.85;
+    // tearing crackle: band-passed noise chopped by a random gate
+    if (k % 180 === 0) gate = rand() < 0.55 ? 1 : 0.15;
+    const tear = svf(rand() * 2 - 1, 1500 + 900 * Math.exp(-t * 4), 0.4).bp * gate * Math.exp(-t * 5.5) * 1.1;
+    // airy body
+    const air = svf2(rand() * 2 - 1, 5200, 0.7).bp * Math.exp(-t * 9) * 0.5;
+    const pan = Math.sin(t * 30) * 0.25 * Math.exp(-t * 3);
+    addPan(chs, s0 + k, click + thump + tear + air, pan);
+  }
+}
+
+function synthBody() {
+  const rand = rng(0x51a5);
+  const chs = makeStereo(BODY_TIMING.length);
+  const [a, b, c] = BODY_TIMING.swishes;
+  swish(chs, rand, a, 0.2, 700, 4200, 0.85, -0.6, 0.2);
+  swish(chs, rand, b, 0.2, 900, 5200, 0.95, 0.6, -0.2);
+  swish(chs, rand, c, 0.26, 600, 6400, 1.15, -0.4, 0.5);
+  crack(chs, rand, BODY_TIMING.crack);
+  return toBuffer(normalize(chs, 0.92));
+}
+
+/**
+ * THE locked body buffer. Created once. Nothing in this module (or anywhere)
+ * writes into it after this line.
+ */
+const BODY_BUFFER = synthBody();
+const BODY_CHECKSUM = checksum(BODY_BUFFER);
+
+function checksum(buf) {
+  let h = 0x811c9dc5;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < d.length; i += 7) {
+      h ^= Math.round(d[i] * 32767) & 0xffff;
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+/* -------------------------------------------------------- trait / element FX */
+
+const LAYER_SYNTHS = {
+  /** 多插头立体声残影回声 — ping-pong delayed, darkened copies of the body. */
+  afterimage() {
+    const chs = makeStereo(BODY_TIMING.length + 0.4);
+    const src = BODY_BUFFER.getChannelData(0); // read only
+    const taps = [
+      { d: 0.075, g: 0.5, pan: 0.85 },
+      { d: 0.15, g: 0.34, pan: -0.85 },
+      { d: 0.225, g: 0.22, pan: 0.7 },
+      { d: 0.3, g: 0.13, pan: -0.7 }
+    ];
+    for (const tap of taps) {
+      let lp = 0;
+      const off = Math.floor(tap.d * SR);
+      for (let i = 0; i < src.length && i + off < chs[0].length; i++) {
+        lp += (src[i] - lp) * 0.22;
+        addPan(chs, i + off, lp * tap.g, tap.pan);
+      }
+    }
+    return normalize(chs, 0.55);
+  },
+
+  /** 微切片卡顿 + 降采样 — bit-crushed stutter blips on each swing. */
+  'glitch-tear'() {
+    const rand = rng(0x6117c);
+    const chs = makeStereo(BODY_TIMING.length);
+    const starts = [0.05, 0.11, 0.19, 0.26, 0.34, 0.41, 0.53, 0.58, 0.66];
+    for (const t0 of starts) {
+      const s0 = Math.floor(t0 * SR);
+      const len = Math.floor((0.018 + rand() * 0.03) * SR);
+      const freq = 180 + rand() * 1400;
+      const hold = 4 + Math.floor(rand() * 10); // sample-and-hold (降采样)
+      const pan = rand() * 2 - 1;
+      const reps = 2 + Math.floor(rand() * 3);
+      let held = 0;
+      for (let r = 0; r < reps; r++) {
+        for (let k = 0; k < len; k++) {
+          const i = s0 + r * len + k;
+          if (i >= chs[0].length) break;
+          if (k % hold === 0) {
+            const sq = Math.sin((2 * Math.PI * freq * k) / SR) > 0 ? 1 : -1;
+            held = Math.round((sq * 0.6 + (rand() * 2 - 1) * 0.4) * 4) / 4; // 3-bit crush
+          }
+          const env = 1 - k / len;
+          addPan(chs, i, held * env * (1 - r * 0.22), pan);
+        }
+      }
+    }
+    return normalize(chs, 0.4);
+  },
+
+  /** 撞击前真空抽空重锤 — reversed suck-in, a vacuum gap, then a heavy boom. */
+  'impact-frame'() {
+    const rand = rng(0x1a9ac7);
+    const chs = makeStereo(BODY_TIMING.length + 0.3);
+    const hit = BODY_TIMING.crack;
+    const svf = makeSvf();
+    const suckStart = hit - 0.24;
+    const suckEnd = hit - 0.025; // vacuum gap before the hit
+    for (let i = Math.floor(suckStart * SR); i < Math.floor(suckEnd * SR); i++) {
+      const x = (i / SR - suckStart) / (suckEnd - suckStart);
+      const v = svf(rand() * 2 - 1, 300 + 3000 * x * x, 0.6).bp * Math.pow(x, 3);
+      addPan(chs, i, v * 0.9, 0);
+    }
+    let ph = 0;
+    const s0 = Math.floor(hit * SR);
+    for (let k = 0; k < 0.75 * SR && s0 + k < chs[0].length; k++) {
+      const t = k / SR;
+      const f = 32 + 70 * Math.exp(-t * 14);
+      ph += (2 * Math.PI * f) / SR;
+      const boom = Math.tanh(Math.sin(ph) * 4) * Math.exp(-t * 4.2);
+      const snap = k < 400 ? (rand() * 2 - 1) * Math.exp(-k / 60) : 0;
+      addPan(chs, s0 + k, boom * 0.9 + snap, 0);
+    }
+    return normalize(chs, 0.7);
+  },
+
+  /** 星芒金属清鸣回闪 — inharmonic metallic chime + sparkle tail. */
+  'cross-flare'() {
+    const rand = rng(0xf1a4e);
+    const chs = makeStereo(BODY_TIMING.length + 0.6);
+    const partials = [
+      { f: 1760, d: 3.2, g: 0.5 },
+      { f: 2637 * 1.007, d: 4.5, g: 0.36 },
+      { f: 3520 * 0.993, d: 5.5, g: 0.3 },
+      { f: 4699, d: 7, g: 0.22 },
+      { f: 6272 * 1.01, d: 9, g: 0.16 }
+    ];
+    const s0 = Math.floor((BODY_TIMING.crack + 0.01) * SR);
+    for (let k = 0; s0 + k < chs[0].length; k++) {
+      const t = k / SR;
+      const att = Math.min(1, k / 90);
+      let v = 0;
+      for (const p of partials) v += Math.sin(2 * Math.PI * p.f * t) * p.g * Math.exp(-t * p.d);
+      const pan = Math.sin(t * 9) * 0.5;
+      addPan(chs, s0 + k, v * att * 0.8, pan);
+    }
+    // glints on the three swings
+    for (const t0 of BODY_TIMING.swishes) {
+      const g0 = Math.floor((t0 + 0.08) * SR);
+      const f = 5200 + rand() * 2500;
+      for (let k = 0; k < 0.09 * SR; k++) {
+        const t = k / SR;
+        addPan(chs, g0 + k, Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 45) * 0.35, rand() * 2 - 1);
+      }
+    }
+    return normalize(chs, 0.42);
+  },
+
+  /** 火元素 — low roar following the swings + crackling embers. */
+  'element:fire'() {
+    const rand = rng(0xf17e);
+    const chs = makeStereo(BODY_TIMING.length + 0.4);
+    const svf = makeSvf();
+    const n = chs[0].length;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      // roar envelope: swells with each swing, flares on the crack, then dies down
+      let env = 0;
+      for (const s of BODY_TIMING.swishes) if (t > s) env = Math.max(env, Math.exp(-(t - s) * 5) * 0.5);
+      if (t > BODY_TIMING.crack) env = Math.max(env, Math.exp(-(t - BODY_TIMING.crack) * 2.6));
+      const roar = svf(rand() * 2 - 1, 260 + 500 * env, 0.8).lp * env * 1.6;
+      addPan(chs, i, roar, Math.sin(t * 5) * 0.3);
+    }
+    // crackles
+    for (let c = 0; c < 70; c++) {
+      const t0 = 0.05 + rand() * (BODY_TIMING.length - 0.05);
+      const s0 = Math.floor(t0 * SR);
+      const amp = 0.25 + rand() * 0.6;
+      const pan = rand() * 2 - 1;
+      const decay = 30 + rand() * 80;
+      for (let k = 0; k < 600 && s0 + k < n; k++) addPan(chs, s0 + k, (rand() * 2 - 1) * amp * Math.exp(-k / decay), pan);
+    }
+    return normalize(chs, 0.5);
+  }
+};
+
+/** Short stinger played when a wire lands (连线启动音效). */
+function synthConnectBlip(warm) {
+  const chs = makeStereo(0.22);
+  let ph = 0;
+  for (let i = 0; i < chs[0].length; i++) {
+    const t = i / SR;
+    const f = (warm ? 520 : 880) * (1 + 1.2 * t * 4);
+    ph += (2 * Math.PI * f) / SR;
+    addPan(chs, i, Math.sin(ph) * Math.exp(-t * 22) * 0.5 + Math.sin(ph * 2.01) * Math.exp(-t * 30) * 0.2, 0);
+  }
+  return toBuffer(chs);
+}
+
+const layerCache = new Map();
+function layerBuffer(key) {
+  if (!layerCache.has(key)) {
+    const make = LAYER_SYNTHS[key];
+    if (!make) return null;
+    layerCache.set(key, toBuffer(make()));
+  }
+  return layerCache.get(key);
+}
+
+/* ------------------------------------------------------------- the engine */
+
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.bodyBus = null;
+    this.fxBus = null;
+    this.lastPlay = null;
+    this.playCount = 0;
+    this.listeners = new Set();
+    this._blips = { cool: synthConnectBlip(false), warm: synthConnectBlip(true) };
+  }
+
+  get bodyBuffer() {
+    return BODY_BUFFER;
+  }
+  get bodySfxId() {
+    return BODY_SFX_ID;
+  }
+  get bodyChecksum() {
+    return BODY_CHECKSUM;
+  }
+  /** Re-hash the live buffer; must always equal bodyChecksum. */
+  verifyBodyChecksum() {
+    return checksum(BODY_BUFFER);
+  }
+  get unlocked() {
+    return !!this.ctx && this.ctx.state === 'running';
+  }
+  get state() {
+    return this.ctx ? this.ctx.state : 'none';
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  _emit() {
+    for (const fn of this.listeners) fn(this);
+  }
+
+  _build() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    this.ctx = new Ctx({ latencyHint: 'interactive' });
+    const ctx = this.ctx;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.ratio.value = 4;
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.85;
+    this.bodyBus = ctx.createGain(); // fixed patch: body source → bodyBus → master
+    this.bodyBus.gain.value = 1;
+    this.fxBus = ctx.createGain();
+    this.fxBus.gain.value = 0.8;
+    this.bodyBus.connect(this.master);
+    this.fxBus.connect(this.master);
+    this.master.connect(comp).connect(ctx.destination);
+    ctx.addEventListener('statechange', () => this._emit());
+  }
+
+  /** Must be called from inside a user gesture handler. */
+  async unlock() {
+    try {
+      if (!this.ctx) this._build();
+      if (!this.ctx) return false;
+      if (this.ctx.state !== 'running') await this.ctx.resume();
+    } catch (err) {
+      console.warn('[skill-fx] audio unlock failed', err);
+    }
+    this._emit();
+    return this.unlocked;
+  }
+
+  /** Install one-shot gesture listeners that unlock audio on first interaction. */
+  installUnlock(target = window) {
+    const events = ['pointerdown', 'click', 'touchstart', 'keydown'];
+    const handler = () => {
+      this.unlock().then((ok) => {
+        if (ok) events.forEach((e) => target.removeEventListener(e, handler, true));
+      });
+    };
+    events.forEach((e) => target.addEventListener(e, handler, { capture: true, passive: true }));
+  }
+
+  /**
+   * Play the locked body dry SFX plus any layers.
+   * @param {string[]} layerKeys e.g. ['afterimage', 'cross-flare', 'element:fire']
+   */
+  play(layerKeys = []) {
+    const info = { at: performance.now(), bodyBuffer: BODY_BUFFER, bodySfxId: BODY_SFX_ID, layers: [...layerKeys], audible: false };
+    this.lastPlay = info;
+    this.playCount++;
+    if (!this.unlocked) return info;
+    const ctx = this.ctx;
+    const when = ctx.currentTime + 0.01;
+    // Body: always the same buffer object through the same bus.
+    const body = ctx.createBufferSource();
+    body.buffer = BODY_BUFFER;
+    body.connect(this.bodyBus);
+    body.start(when);
+    for (const key of layerKeys) {
+      const buf = layerBuffer(key);
+      if (!buf) continue;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.fxBus);
+      src.start(when);
+    }
+    info.audible = true;
+    info.duration = BODY_BUFFER.duration;
+    return info;
+  }
+
+  blip(warm = false) {
+    if (!this.unlocked) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = warm ? this._blips.warm : this._blips.cool;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.35;
+    src.connect(g).connect(this.fxBus);
+    src.start();
+  }
+
+  /** Min/max peaks of the body dry signal for the waveform UI. */
+  bodyPeaks(bins) {
+    const d = BODY_BUFFER.getChannelData(0);
+    const d2 = BODY_BUFFER.getChannelData(1);
+    const out = new Float32Array(bins);
+    const step = d.length / bins;
+    for (let b = 0; b < bins; b++) {
+      let m = 0;
+      const s = Math.floor(b * step);
+      const e = Math.floor((b + 1) * step);
+      for (let i = s; i < e; i++) m = Math.max(m, Math.abs(d[i]), Math.abs(d2[i]));
+      out[b] = m;
+    }
+    return out;
+  }
+}
+
+};
+
+// ---- meta.js
+__mods["meta.js"] = function (__exports, __def) {
+__def("testIdFor", () => testIdFor);
+__def("THEME", () => THEME);
+__def("TRAIT_META", () => TRAIT_META);
+__def("ELEMENT_META", () => ELEMENT_META);
+// src/meta.js — UI-only presentation data for nodes (colors, icons, Chinese copy).
+// Names / ids come from the VFX API; this only adds look & feel.
+
+const THEME = {
+  dry: '#38c8ff',
+  fire: '#ff8a2a'
+};
+
+const TRAIT_META = {
+  afterimage: {
+    icon: '👻',
+    color: '#3fd2ff',
+    tag: '未接元素（跟随主体）',
+    sfx: '多抽头立体声残影回声',
+    subtitle: '主体音效不变 · 实时叠加多抽头立体声残影回声',
+    chip: '残影拖尾'
+  },
+  'glitch-tear': {
+    icon: '📺',
+    color: '#2fe3a5',
+    tag: '像素扫描切片错位',
+    sfx: '微切片卡顿 + 降采样撕裂',
+    subtitle: '主体音效不变 · 像素切片错位 + 降采样卡顿',
+    chip: '空间故障'
+  },
+  'impact-frame': {
+    icon: '⬛',
+    color: '#eef2f8',
+    tag: '作画级黑白闪帧',
+    sfx: '撞击前真空抽空重锤',
+    subtitle: '主体音效不变 · 撞击前真空抽空 + 黑白重锤闪帧',
+    chip: '黑白冲击帧'
+  },
+  'cross-flare': {
+    icon: '💎',
+    color: '#ffd23f',
+    tag: '炽热白芯横光耀斑',
+    sfx: '高频金属耀斑清鸣与星辉泛音',
+    subtitle: '炽热白芯横光耀斑 · 爆发瞬间注入金属清鸣星芒',
+    chip: '极光星芒'
+  }
+};
+
+const ELEMENT_META = {
+  fire: {
+    icon: '🔥',
+    color: '#ff8a2a',
+    tag: '烈焰 · 余烬 · 热浪',
+    sfx: '火焰噼啪爆燃 + 低频烈焰轰鸣'
+  }
+};
+
+/** data-testid for each node id. */
+function testIdFor(id, kind) {
+  if (kind === 'body') return 'node-body';
+  return `node-${id}`;
+}
+
+};
+
+// ---- graph.js
+__mods["graph.js"] = function (__exports, __def) {
+__def("GraphModel", () => GraphModel);
+__def("GraphView", () => GraphView);
+// src/graph.js — three-layer node graph: 元素 Element → 特性 Trait → 主体 Body.
+//
+// GraphModel holds nodes + connections and enforces the wiring rules.
+// GraphView renders element / trait cards, glowing bezier wires (SVG) and
+// handles wiring with mouse, pen and touch (pointer events):
+//   * drag from an output port (or anywhere on a source card) onto a target card / port
+//   * tap a source, then tap a target (touch-friendly)
+//   * drag out of a connected input port to pick the wire back up
+//   * click a wire to cut it
+
+const { TRAIT_META, ELEMENT_META, testIdFor } = __req("meta.js");
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/* ================================================================== model */
+
+class GraphModel {
+  constructor(body) {
+    this.body = body;
+    this.nodes = new Map();
+    this.nodes.set(body.id, { id: body.id, kind: 'body', name: body.name, en: body.en });
+    /** @type {{from:string,to:string}[]} in connection order */
+    this.connections = [];
+    this.listeners = new Set();
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+  }
+  _emit(event) {
+    for (const fn of this.listeners) fn(event);
+  }
+
+  resolve(id) {
+    if (id === 'body' || id === 'node-body') return this.body.id;
+    if (typeof id === 'string' && id.startsWith('node-') && this.nodes.has(id.slice(5))) return id.slice(5);
+    return id;
+  }
+
+  addNode(node) {
+    if (this.nodes.has(node.id)) return false;
+    this.nodes.set(node.id, node);
+    this._emit({ type: 'nodes' });
+    return true;
+  }
+
+  has(id) {
+    return this.nodes.has(this.resolve(id));
+  }
+
+  kindOf(id) {
+    return this.nodes.get(this.resolve(id))?.kind ?? null;
+  }
+
+  /** Can `from` be wired into `to`? Returns null if OK, else a Chinese reason. */
+  check(fromId, toId) {
+    const from = this.nodes.get(this.resolve(fromId));
+    const to = this.nodes.get(this.resolve(toId));
+    if (!from || !to) return '节点不存在，请先生成特性';
+    if (from === to) return '不能连接到自身';
+    if (from.kind === 'element' && to.kind === 'trait') return null;
+    if (from.kind === 'trait' && to.kind === 'body') return null;
+    if (from.kind === 'element' && to.kind === 'body') return '元素需先注入特性，再由特性接入主体';
+    if (from.kind === 'trait' && to.kind === 'trait') return '特性只能接入特效主体';
+    if (from.kind === 'body') return '主体是终点，请从特性或元素拖出连线';
+    return '这两个节点不能连接';
+  }
+
+  isConnected(fromId, toId) {
+    const f = this.resolve(fromId);
+    const t = this.resolve(toId);
+    return this.connections.some((c) => c.from === f && c.to === t);
+  }
+
+  connect(fromId, toId) {
+    const from = this.resolve(fromId);
+    const to = this.resolve(toId);
+    const reason = this.check(from, to);
+    if (reason) return { ok: false, reason };
+    if (this.isConnected(from, to)) return { ok: true, already: true, from, to };
+    // A trait has one element input: replace whatever was there.
+    if (this.kindOf(to) === 'trait') {
+      this.connections = this.connections.filter((c) => c.to !== to);
+    }
+    this.connections.push({ from, to });
+    this._emit({ type: 'connect', from, to });
+    return { ok: true, from, to };
+  }
+
+  /** disconnect(from, to) or disconnect(nodeId) to cut every wire on a node. */
+  disconnect(fromId, toId) {
+    const from = this.resolve(fromId);
+    const to = toId == null ? null : this.resolve(toId);
+    const before = this.connections.length;
+    this.connections = this.connections.filter((c) =>
+      to == null ? c.from !== from && c.to !== from : !(c.from === from && c.to === to)
+    );
+    const removed = before - this.connections.length;
+    if (removed) this._emit({ type: 'disconnect', from, to });
+    return { ok: removed > 0, removed };
+  }
+
+  clear() {
+    if (!this.connections.length) return;
+    this.connections = [];
+    this._emit({ type: 'disconnect' });
+  }
+
+  elementOf(traitId) {
+    const c = this.connections.find((c) => c.to === traitId && this.kindOf(c.from) === 'element');
+    return c ? c.from : null;
+  }
+
+  /** Traits wired into the body, in connection order — exactly the VFX `state.traits`. */
+  vfxTraits() {
+    return this.connections
+      .filter((c) => c.to === this.body.id)
+      .map((c) => ({ id: c.from, elementId: this.elementOf(c.from) }));
+  }
+
+  toJSON() {
+    return {
+      nodes: [...this.nodes.values()].map(({ id, kind, name, en }) => ({ id, kind, name, en })),
+      connections: this.connections.map((c) => ({ ...c })),
+      bodyTraits: this.vfxTraits()
+    };
+  }
+}
+
+/* =================================================================== view */
+
+function el(tag, attrs = {}, children = []) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'style') n.style.cssText = v;
+    else n.setAttribute(k, v);
+  }
+  for (const c of [].concat(children)) if (c) n.append(c);
+  return n;
+}
+
+function svg(tag, attrs = {}) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+}
+
+class GraphView {
+  /**
+   * @param {HTMLElement} root   the [data-testid=graph] container (position: relative)
+   * @param {GraphModel} model
+   * @param {{ elementsCol: HTMLElement, traitsCol: HTMLElement, bodyNode: HTMLElement,
+   *           onReject?: (reason:string)=>void, onCut?: (from:string,to:string)=>void }} opts
+   */
+  constructor(root, model, opts) {
+    this.root = root;
+    this.model = model;
+    this.opts = opts;
+    this.nodeEls = new Map();
+    this.nodeEls.set(model.body.id, opts.bodyNode);
+    opts.bodyNode.dataset.node = model.body.id;
+    opts.bodyNode.dataset.kind = 'body';
+
+    this.svg = svg('svg', { class: 'wires', 'aria-hidden': 'true' });
+    this.wireLayer = svg('g', { class: 'wire-layer' });
+    this.dragPath = svg('path', { class: 'wire-drag' });
+    this.svg.append(this.wireLayer, this.dragPath);
+    root.prepend(this.svg);
+    this.wireEls = new Map();
+
+    this.drag = null;
+    this.armed = null; // tap-to-connect source
+
+    root.addEventListener('pointerdown', (e) => this._down(e));
+    root.addEventListener('pointermove', (e) => this._move(e));
+    root.addEventListener('pointerup', (e) => this._up(e));
+    root.addEventListener('pointercancel', () => this._cancel());
+    root.addEventListener('lostpointercapture', () => this.drag && this._cancel());
+    document.addEventListener('keydown', (e) => e.key === 'Escape' && (this._cancel(), this._disarm()));
+
+    model.onChange(() => this.sync());
+  }
+
+  /* ---------------------------------------------------------- node cards */
+
+  addTraitNode(trait, index = 0) {
+    const meta = TRAIT_META[trait.id] ?? { icon: '◇', color: '#9ad', tag: '', sfx: '' };
+    const card = el('article', {
+      class: 'node node-trait pop-in',
+      'data-node': trait.id,
+      'data-kind': 'trait',
+      'data-testid': testIdFor(trait.id, 'trait'),
+      style: `--c:${meta.color}; animation-delay:${index * 90}ms`,
+      tabindex: '0',
+      'aria-label': `${trait.name} ${trait.en}`
+    }, [
+      el('div', { class: 'port port-in diamond', 'data-dir': 'in', title: '元素输入' }),
+      el('header', { class: 'node-head' }, [
+        el('span', { class: 'node-icon', text: meta.icon }),
+        el('span', { class: 'node-name', text: trait.name }),
+        el('span', { class: 'node-en', text: trait.en })
+      ]),
+      el('div', { class: 'node-tag' }, [el('span', { class: 'tag-text', text: `◇ ${meta.tag}` })]),
+      el('div', { class: 'node-dsp', text: `♪ DSP: ${trait.dsp}` }),
+      el('div', { class: 'port port-out', 'data-dir': 'out', title: '拖动连线到特效主体' })
+    ]);
+    this.opts.traitsCol.append(card);
+    this.nodeEls.set(trait.id, card);
+    this.model.addNode({ id: trait.id, kind: 'trait', name: trait.name, en: trait.en, color: meta.color });
+    return card;
+  }
+
+  addElementNode(element, index = 0) {
+    const meta = ELEMENT_META[element.id] ?? { icon: '✦', color: '#fa6', tag: '' };
+    const card = el('article', {
+      class: 'node node-element pop-in',
+      'data-node': element.id,
+      'data-kind': 'element',
+      'data-testid': testIdFor(element.id, 'element'),
+      style: `--c:${meta.color}; animation-delay:${index * 90}ms`,
+      tabindex: '0',
+      'aria-label': `${element.name} ${element.en}`
+    }, [
+      el('header', { class: 'node-head' }, [
+        el('span', { class: 'node-icon', text: meta.icon }),
+        el('span', { class: 'node-name', text: element.name }),
+        el('span', { class: 'node-en', text: element.en })
+      ]),
+      el('div', { class: 'node-tag' }, [el('span', { class: 'tag-text', text: `◇ ${meta.tag}` })]),
+      el('div', { class: 'node-dsp', text: `♪ SFX: ${meta.sfx}` }),
+      el('div', { class: 'port port-out', 'data-dir': 'out', title: '拖动连线到特性节点' })
+    ]);
+    this.opts.elementsCol.append(card);
+    this.nodeEls.set(element.id, card);
+    this.model.addNode({ id: element.id, kind: 'element', name: element.name, en: element.en, color: meta.color });
+    return card;
+  }
+
+  /** Refresh classes / labels that depend on the connections. */
+  sync() {
+    const m = this.model;
+    for (const [id, card] of this.nodeEls) {
+      const kind = m.kindOf(id);
+      const outs = m.connections.filter((c) => c.from === id);
+      const ins = m.connections.filter((c) => c.to === id);
+      card.classList.toggle('is-linked', outs.length > 0);
+      card.classList.toggle('has-input', ins.length > 0);
+      card.querySelector('.port-out')?.classList.toggle('is-connected', outs.length > 0);
+      card.querySelector('.port-in')?.classList.toggle('is-connected', ins.length > 0);
+      if (kind === 'trait') {
+        const elId = m.elementOf(id);
+        const meta = TRAIT_META[id];
+        card.classList.toggle('is-fire', elId === 'fire');
+        const tag = card.querySelector('.tag-text');
+        if (tag) tag.textContent = elId ? `${ELEMENT_META[elId]?.icon ?? '◇'} 已注入${m.nodes.get(elId)?.name ?? elId}` : `◇ ${meta?.tag ?? ''}`;
+      }
+    }
+    this.drawWires();
+  }
+
+  /* --------------------------------------------------------------- wires */
+
+  _portCenter(id, dir) {
+    const card = this.nodeEls.get(id);
+    if (!card) return null;
+    const port = card.querySelector(dir === 'out' ? '.port-out' : '.port-in');
+    const r = (port ?? card).getBoundingClientRect();
+    const g = this.root.getBoundingClientRect();
+    return { x: r.left + r.width / 2 - g.left, y: r.top + r.height / 2 - g.top };
+  }
+
+  static bezier(a, b) {
+    const dx = Math.max(40, Math.abs(b.x - a.x) * 0.5);
+    return `M${a.x.toFixed(1)},${a.y.toFixed(1)} C${(a.x + dx).toFixed(1)},${a.y.toFixed(1)} ${(b.x - dx).toFixed(1)},${b.y.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`;
+  }
+
+  wireColor(c) {
+    const m = this.model;
+    const from = m.nodes.get(c.from);
+    if (from?.kind === 'element') return ELEMENT_META[c.from]?.color ?? from.color;
+    const elId = m.elementOf(c.from);
+    if (elId) return ELEMENT_META[elId]?.color ?? '#ff8a2a';
+    return from?.color ?? '#38c8ff';
+  }
+
+  drawWires() {
+    const r = this.root.getBoundingClientRect();
+    this.svg.setAttribute('viewBox', `0 0 ${r.width.toFixed(0)} ${r.height.toFixed(0)}`);
+    const live = new Set();
+    for (const c of this.model.connections) {
+      const key = `${c.from}->${c.to}`;
+      live.add(key);
+      const a = this._portCenter(c.from, 'out');
+      const b = this._portCenter(c.to, 'in');
+      if (!a || !b) continue;
+      let w = this.wireEls.get(key);
+      if (!w) {
+        const g = svg('g', { class: 'wire', 'data-from': c.from, 'data-to': c.to });
+        const glow = svg('path', { class: 'wire-glow' });
+        const core = svg('path', { class: 'wire-core' });
+        const flow = svg('path', { class: 'wire-flow' });
+        const hit = svg('path', { class: 'wire-hit' });
+        const title = svg('title');
+        title.textContent = '点击断开连线';
+        hit.append(title);
+        hit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.model.disconnect(c.from, c.to);
+          this.opts.onCut?.(c.from, c.to);
+        });
+        g.append(glow, core, flow, hit);
+        this.wireLayer.append(g);
+        w = { g, paths: [glow, core, flow, hit], d: '' };
+        this.wireEls.set(key, w);
+      }
+      const d = GraphView.bezier(a, b);
+      if (d !== w.d) {
+        w.d = d;
+        for (const p of w.paths) p.setAttribute('d', d);
+      }
+      w.g.style.setProperty('--wc', this.wireColor(c));
+    }
+    for (const [key, w] of this.wireEls) {
+      if (!live.has(key)) {
+        w.g.remove();
+        this.wireEls.delete(key);
+      }
+    }
+    if (this.drag?.moved) {
+      const a = this._portCenter(this.drag.from, 'out');
+      if (a) this.dragPath.setAttribute('d', GraphView.bezier(a, { x: this.drag.x, y: this.drag.y }));
+    }
+  }
+
+  /* ----------------------------------------------------- pointer wiring */
+
+  _nodeAt(clientX, clientY) {
+    const hit = document.elementFromPoint(clientX, clientY);
+    const card = hit?.closest?.('[data-node]');
+    return card && this.root.contains(card) ? card.dataset.node : null;
+  }
+
+  _local(e) {
+    const g = this.root.getBoundingClientRect();
+    return { x: e.clientX - g.left, y: e.clientY - g.top };
+  }
+
+  _down(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (e.target.closest('button, a, input, .no-drag')) return;
+    const card = e.target.closest('[data-node]');
+    if (!card) {
+      this._disarm();
+      return;
+    }
+    const id = card.dataset.node;
+    const kind = this.model.kindOf(id);
+    const port = e.target.closest('.port');
+    let from = null;
+
+    // Tap-to-connect: a source is armed and this card accepts it.
+    if (this.armed && this.armed !== id && !this.model.check(this.armed, id)) {
+      e.preventDefault();
+      this._finish(this.armed, id);
+      this._disarm();
+      return;
+    }
+
+    if (port?.dataset.dir === 'in') {
+      // Pick an existing wire back up from an input port.
+      const last = [...this.model.connections].reverse().find((c) => c.to === id);
+      if (last) {
+        this.model.disconnect(last.from, last.to);
+        from = last.from;
+      }
+    } else if (kind === 'element' || kind === 'trait') {
+      from = id;
+    }
+
+    if (!from) {
+      if (this.armed) {
+        this.opts.onReject?.(this.model.check(this.armed, id) ?? '');
+        this._disarm();
+      }
+      return;
+    }
+
+    e.preventDefault();
+    try {
+      this.root.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic events may not be capturable */
+    }
+    const p = this._local(e);
+    this.drag = { from, pointerId: e.pointerId, x: p.x, y: p.y, sx: e.clientX, sy: e.clientY, moved: false, pickedUp: !!port && port.dataset.dir === 'in' };
+    this.nodeEls.get(from)?.classList.add('is-source');
+  }
+
+  _move(e) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const p = this._local(e);
+    d.x = p.x;
+    d.y = p.y;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) {
+      d.moved = true;
+      this.root.classList.add('is-wiring');
+      this._markTargets(d.from);
+      this.dragPath.style.setProperty('--wc', this.model.nodes.get(d.from)?.color ?? '#38c8ff');
+      this._disarm();
+    }
+    if (d.moved) {
+      const over = this._nodeAt(e.clientX, e.clientY);
+      for (const [id, card] of this.nodeEls) card.classList.toggle('drop-hover', id === over && !this.model.check(d.from, id));
+      this.drawWires();
+    }
+  }
+
+  _up(e) {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    const target = this._nodeAt(e.clientX, e.clientY);
+    this._clearDrag();
+    if (d.moved) {
+      if (target && target !== d.from) this._finish(d.from, target);
+      else if (d.pickedUp) this.opts.onCut?.(d.from, null);
+      return;
+    }
+    // A tap: arm / disarm the source for tap-to-connect.
+    if (this.armed === d.from) this._disarm();
+    else this._arm(d.from);
+  }
+
+  _finish(from, to) {
+    const res = this.model.connect(from, to);
+    if (!res.ok) this.opts.onReject?.(res.reason);
+    return res;
+  }
+
+  _cancel() {
+    this._clearDrag();
+  }
+
+  _clearDrag() {
+    if (this.drag) this.nodeEls.get(this.drag.from)?.classList.remove('is-source');
+    this.drag = null;
+    this.dragPath.setAttribute('d', '');
+    this.root.classList.remove('is-wiring');
+    for (const card of this.nodeEls.values()) card.classList.remove('drop-ok', 'drop-hover');
+  }
+
+  _markTargets(from) {
+    for (const [id, card] of this.nodeEls) card.classList.toggle('drop-ok', id !== from && !this.model.check(from, id));
+  }
+
+  _arm(id) {
+    this._disarm();
+    this.armed = id;
+    this.nodeEls.get(id)?.classList.add('is-armed');
+    this._markTargets(id);
+    this.root.classList.add('is-armed');
+  }
+
+  _disarm() {
+    if (this.armed) this.nodeEls.get(this.armed)?.classList.remove('is-armed');
+    this.armed = null;
+    this.root.classList.remove('is-armed');
+    if (!this.drag) for (const card of this.nodeEls.values()) card.classList.remove('drop-ok');
+  }
+}
+
+};
+
+// ---- preview.js
+__mods["preview.js"] = function (__exports, __def) {
+__def("Preview", () => Preview);
+// src/preview.js — preview shell: 128×128 pixel canvas driven by the VFX API,
+// measured frame time, and the body dry waveform with a playhead.
+//
+// The ms shown in the UI is the real wall time measured around renderPreview()
+// with performance.now(). Nothing here invents a number.
+
+const { renderPreview, resetVfx } = __req("vfx/index.js");
+
+const SIZE = 128;
+
+class Preview {
+  /**
+   * @param {{ canvas: HTMLCanvasElement, waveCanvas: HTMLCanvasElement, audio: import('./audio.js').AudioEngine,
+   *           bodyId: string, getTraits: () => Array<{id:string, elementId:string|null}> }} opts
+   */
+  constructor(opts) {
+    this.opts = opts;
+    this.canvas = opts.canvas;
+    this.canvas.width = SIZE;
+    this.canvas.height = SIZE;
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.ctx.imageSmoothingEnabled = false;
+    this.wave = opts.waveCanvas;
+    this.wctx = this.wave.getContext('2d');
+    this.peaks = null;
+    this.peakBins = 0;
+
+    this.t0 = performance.now();
+    this.frozenAt = null;
+    this.lastFrameMs = 0; // wall time of the last renderPreview call
+    this.lastVfxMs = 0; // what renderPreview itself reported
+    this.avgFrameMs = 0; // EMA for a readable display
+    this.frames = 0;
+    this.errors = [];
+    this.accent = '#38c8ff';
+    this.playStart = -Infinity; // performance.now() of the last audible play
+    this.playDuration = opts.audio.bodyBuffer.duration * 1000;
+    this.onFrame = null;
+    this._raf = 0;
+  }
+
+  setAccent(color) {
+    this.accent = color;
+  }
+
+  replay() {
+    this.t0 = performance.now();
+    this.playStart = this.t0;
+  }
+
+  freeze(timeMs) {
+    this.frozenAt = timeMs;
+    this.renderOnce();
+  }
+
+  unfreeze() {
+    this.frozenAt = null;
+  }
+
+  graphChanged() {
+    try {
+      resetVfx?.();
+    } catch (err) {
+      this._error(err);
+    }
+  }
+
+  state() {
+    const timeMs = this.frozenAt ?? performance.now() - this.t0;
+    return { timeMs, bodyId: this.opts.bodyId, traits: this.opts.getTraits() };
+  }
+
+  /** Render one frame and measure it. */
+  renderOnce() {
+    const state = this.state();
+    const t = performance.now();
+    let res = null;
+    try {
+      res = renderPreview(this.ctx, state);
+    } catch (err) {
+      this._error(err);
+    }
+    const wall = performance.now() - t;
+    this.lastFrameMs = wall;
+    this.lastVfxMs = res && Number.isFinite(res.frameMs) ? res.frameMs : wall;
+    this.avgFrameMs = this.frames === 0 ? wall : this.avgFrameMs * 0.9 + wall * 0.1;
+    this.frames++;
+    return wall;
+  }
+
+  _error(err) {
+    if (this.errors.length < 20) this.errors.push(String(err?.stack || err));
+    if (this.errors.length === 1) console.warn('[skill-fx] renderPreview threw:', err);
+  }
+
+  start() {
+    const tick = (now) => {
+      this._raf = requestAnimationFrame(tick);
+      if (this.frozenAt == null) this.renderOnce();
+      this.drawWave(now);
+      this.onFrame?.(now);
+    };
+    this._raf = requestAnimationFrame(tick);
+  }
+
+  /* ------------------------------------------------------------ waveform */
+
+  drawWave(now) {
+    const c = this.wave;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(c.clientWidth * dpr));
+    const h = Math.max(1, Math.round(c.clientHeight * dpr));
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+    const bar = Math.max(2, Math.round(3 * dpr));
+    const bins = Math.floor(w / bar);
+    if (bins !== this.peakBins) {
+      this.peaks = this.opts.audio.bodyPeaks(bins);
+      this.peakBins = bins;
+    }
+    const ctx = this.wctx;
+    ctx.clearRect(0, 0, w, h);
+    const progress = (now - this.playStart) / this.playDuration;
+    const playing = progress >= 0 && progress <= 1;
+    const head = playing ? progress * w : -1;
+    const mid = h / 2;
+    for (let i = 0; i < bins; i++) {
+      const x = i * bar;
+      const amp = Math.max(0.04, Math.pow(this.peaks[i], 0.6));
+      const bh = Math.max(dpr, amp * (h * 0.46));
+      ctx.globalAlpha = playing && x < head ? 1 : 0.62;
+      ctx.fillStyle = this.accent;
+      ctx.fillRect(x, mid - bh, bar - Math.max(1, Math.round(dpr)), bh * 2);
+    }
+    ctx.globalAlpha = 1;
+    if (playing) {
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = this.accent;
+      ctx.shadowBlur = 8 * dpr;
+      ctx.fillRect(Math.round(head), 2, Math.max(2, dpr * 1.5), h - 4);
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  get isPlaying() {
+    const p = (performance.now() - this.playStart) / this.playDuration;
+    return p >= 0 && p <= 1;
+  }
+}
+
+};
+
+// ---- app.js
+__mods["app.js"] = function (__exports, __def) {
+
+// src/app.js — skill-fx v1 · 三层音画连线 (元素 → 特性 → 主体)
+// Wires the VFX API, node graph, preview shell and audio together, drives the
+// Chinese UI states, and exposes a small debug API on window.skillFx.
+
+const { BODY, TRAITS, ELEMENTS } = __req("vfx/index.js");
+const { AudioEngine } = __req("audio.js");
+const { GraphModel, GraphView } = __req("graph.js");
+const { Preview } = __req("preview.js");
+const { THEME, TRAIT_META, ELEMENT_META } = __req("meta.js");
+
+const $ = (id) => document.getElementById(id);
+
+const ui = {
+  graph: $('graph'),
+  stepBadge: $('step-badge'),
+  title: $('hero-title'),
+  sub: $('hero-sub'),
+  btnGenerate: $('btn-generate'),
+  forgeText: $('forge-text'),
+  colElements: $('col-elements'),
+  colTraits: $('col-traits'),
+  bodyCard: $('body-card'),
+  bodyName: $('body-name'),
+  bodyMeta: $('body-meta'),
+  previewWrap: $('preview-wrap'),
+  preview: $('preview'),
+  badge: $('badge'),
+  waveStatus: $('wave-status'),
+  ms: $('ms-readout'),
+  btnPlay: $('btn-play'),
+  waveform: $('waveform'),
+  waveNote: $('wave-note'),
+  chips: $('chips'),
+  dspPill: $('dsp-pill'),
+  audioHint: $('audio-hint'),
+  toast: $('toast')
+};
+
+/* ------------------------------------------------------------------ setup */
+
+ui.bodyName.textContent = `✦ ${BODY.name}`;
+ui.bodyMeta.textContent = `${BODY.en} · ${BODY.size}×${BODY.size}`;
+
+const audio = new AudioEngine();
+audio.installUnlock(window);
+
+const model = new GraphModel(BODY);
+const view = new GraphView(ui.graph, model, {
+  elementsCol: ui.colElements,
+  traitsCol: ui.colTraits,
+  bodyNode: ui.bodyCard,
+  onReject: (reason) => reason && toast(reason, 'warn'),
+  onCut: () => toast('已断开连线')
+});
+
+const preview = new Preview({
+  canvas: ui.preview,
+  waveCanvas: ui.waveform,
+  audio,
+  bodyId: BODY.id,
+  getTraits: () => model.vfxTraits()
+});
+
+let generated = false;
+let lastConnectedTrait = null;
+
+/* ---------------------------------------------------------------- actions */
+
+function generateTraits() {
+  if (generated) {
+    toast('4 大特性已生成，拖动右侧端口连线到主体');
+    return model.toJSON();
+  }
+  generated = true;
+  ui.colTraits.querySelector('.col-empty')?.remove();
+  ui.colElements.querySelector('.col-empty')?.remove();
+  TRAITS.forEach((t, i) => view.addTraitNode(t, i));
+  ELEMENTS.forEach((e, i) => view.addElementNode(e, TRAITS.length + i));
+  ui.btnGenerate.textContent = '✓ 已生成 4 特性';
+  ui.btnGenerate.classList.add('is-done');
+  ui.forgeText.textContent = TRAITS.map((t) => t.name).join(' · ');
+  ui.graph.classList.add('has-traits');
+  audio.blip(false);
+  render();
+  // Let the cards land, then redraw wires against final positions.
+  setTimeout(() => view.drawWires(), 700);
+  return model.toJSON();
+}
+
+function layerKeys() {
+  const keys = [];
+  const elements = new Set();
+  for (const t of model.vfxTraits()) {
+    keys.push(t.id);
+    if (t.elementId) elements.add(t.elementId);
+  }
+  for (const e of elements) keys.push(`element:${e}`);
+  return keys;
+}
+
+function play() {
+  preview.replay();
+  const info = audio.play(layerKeys());
+  ui.previewWrap.classList.remove('flash');
+  void ui.previewWrap.offsetWidth; // restart CSS animation
+  ui.previewWrap.classList.add('flash');
+  return info;
+}
+
+/* ----------------------------------------------------------- UI rendering */
+
+function mode() {
+  const traits = model.vfxTraits();
+  const fireTrait = traits.find((t) => t.elementId);
+  if (fireTrait) return { kind: 'fire', traits, fireTrait };
+  if (traits.length) return { kind: 'live', traits };
+  // fire wired into a trait that is not on the body yet
+  const pending = [...model.nodes.values()].find((n) => n.kind === 'trait' && model.elementOf(n.id));
+  if (pending) return { kind: 'pending-fire', traits, pending };
+  return { kind: generated ? 'generated' : 'dry', traits };
+}
+
+function accentFor(m) {
+  if (m.kind === 'fire' || m.kind === 'pending-fire') return THEME.fire;
+  if (m.kind === 'live') {
+    const last = lastConnectedTrait && m.traits.some((t) => t.id === lastConnectedTrait) ? lastConnectedTrait : m.traits.at(-1).id;
+    const c = TRAIT_META[last]?.color ?? THEME.dry;
+    return c === '#eef2f8' ? '#cfe6ff' : c; // keep "white" readable as an accent
+  }
+  return THEME.dry;
+}
+
+function traitName(id) {
+  return model.nodes.get(id)?.name ?? id;
+}
+
+function msText() {
+  const v = preview.avgFrameMs;
+  return v >= 10 ? v.toFixed(0) : v.toFixed(1);
+}
+
+function render() {
+  const m = mode();
+  const accent = accentFor(m);
+  document.documentElement.style.setProperty('--accent', accent);
+  ui.graph.dataset.state = m.kind;
+  preview.setAccent(accent);
+  const n = m.traits.length;
+
+  // Hero copy + step badge
+  if (m.kind === 'dry') {
+    setHero('01 · 特效主体原声', `${BODY.name} · 原始干声基准`, '三连斩击 + 空间撕裂 · 后续挂载绝不改动原声');
+  } else if (m.kind === 'generated') {
+    setHero('STEP 02 · 可复用特性节点', '批量生成 4 大独立音画特性', '残影 · 空间故障 · 黑白冲击帧 · 极光星芒 —— 拖动右侧端口连线到主体');
+  } else if (m.kind === 'live') {
+    const last = lastConnectedTrait && m.traits.some((t) => t.id === lastConnectedTrait) ? lastConnectedTrait : m.traits.at(-1).id;
+    const meta = TRAIT_META[last];
+    setHero(n === 1 ? '02 · 接入特性 (+1)' : `05 · 接入特性 (+${n})`, `${meta?.icon ?? '◇'} ${traitName(last)} → ${BODY.name}`, meta?.subtitle ?? '');
+  } else if (m.kind === 'pending-fire') {
+    const el = model.elementOf(m.pending.id);
+    setHero('06 · ONE MORE THING · 🔥 火元素注入', `🔥 ${traitName(el)} → ${m.pending.name}`, `再把「${m.pending.name}」接入${BODY.name}，点燃整条链路`);
+  } else {
+    const t = m.fireTrait;
+    setHero('06 · ONE MORE THING · 🔥 火元素注入', `🔥 ${traitName(t.elementId)} → ${traitName(t.id)} → ${BODY.name}`, null);
+  }
+
+  // Badge
+  if (m.kind === 'fire') {
+    ui.badge.textContent = `🔥 3-TIER · 火元素注入${n > 1 ? ` · +${n}` : ''}`;
+  } else if (n) {
+    ui.badge.textContent = `LIVE · +${n} 特效`;
+  } else {
+    ui.badge.textContent = 'DRY · 原始主体';
+  }
+  ui.badge.classList.toggle('is-live', n > 0);
+
+  // Wave note
+  if (n === 0) ui.waveNote.textContent = '等待挂载特性节点…（当前为纯主体干声）';
+  else if (m.kind === 'fire') ui.waveNote.textContent = `主体干声不变 · 特性不重算 · 叠加 ${layerKeys().length} 层（含火焰噼啪爆燃）`;
+  else ui.waveNote.textContent = `主体干声不变 · 实时叠加 ${n} 层特性音效`;
+
+  // DSP pill
+  if (m.kind === 'fire') ui.dspPill.textContent = `🎧 DSP 渲染：+ ${ELEMENT_META.fire.sfx} · 主体干声锁定`;
+  else if (n) {
+    const last = lastConnectedTrait ?? m.traits.at(-1).id;
+    ui.dspPill.textContent = `🎧 DSP 渲染：+ ${TRAIT_META[last]?.sfx ?? ''}`;
+  } else ui.dspPill.textContent = '🎧 干声骨架：三连破空斩 + 空间裂口重击';
+
+  renderChips(m);
+  renderLive();
+}
+
+function setHero(step, title, sub) {
+  ui.stepBadge.textContent = step;
+  ui.title.textContent = title;
+  if (sub != null) ui.sub.textContent = sub;
+}
+
+/** Parts that change every few frames: ms readout, listening status. */
+function renderLive() {
+  const m = mode();
+  const n = m.traits.length;
+  const ms = `${msText()}ms`;
+  if (m.kind === 'fire') {
+    ui.ms.textContent = `⚡ ${ms} / 接入火元素`;
+    ui.sub.textContent = `主体干声不变 · 特性不重算 · ${ms} 实时烘焙炽焰音画`;
+  } else if (n) ui.ms.textContent = `⚡ ${ms} · ${n} 特性实时烘焙`;
+  else ui.ms.textContent = `⚡ ${ms} · 原声干轨`;
+
+  let status;
+  if (!audio.unlocked) status = '待命 · 轻触解锁音频';
+  else if (preview.isPlaying) status = n ? `监听中 · 主体+${layerKeys().length}层音效` : '监听中 · 原始干声';
+  else status = '待命，连线启动音效';
+  if (ui.waveStatus.textContent !== status) ui.waveStatus.textContent = status;
+  ui.bodyCard.classList.toggle('is-playing', preview.isPlaying);
+  ui.audioHint.classList.toggle('is-hidden', audio.unlocked);
+}
+
+function renderChips(m) {
+  ui.chips.replaceChildren();
+  if (!m.traits.length) {
+    const empty = document.createElement('span');
+    empty.className = 'chip chip-empty';
+    empty.textContent = '◇ 尚未接入特性 · 把特性拖到左侧端口';
+    ui.chips.append(empty);
+    return;
+  }
+  for (const t of m.traits) {
+    const meta = TRAIT_META[t.id];
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip no-drag';
+    const fire = t.elementId ? ELEMENT_META[t.elementId] : null;
+    chip.style.setProperty('--c', fire ? fire.color : meta?.color ?? '#9cf');
+    chip.dataset.trait = t.id;
+    chip.title = '点击断开';
+    chip.textContent = fire ? `${fire.icon} 火·${meta?.chip ?? traitName(t.id)}` : `${meta?.icon ?? '◇'} ${meta?.chip ?? traitName(t.id)}`;
+    const x = document.createElement('span');
+    x.className = 'chip-x';
+    x.textContent = '×';
+    chip.append(x);
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      model.disconnect(t.id, BODY.id);
+      toast(`已断开 ${traitName(t.id)}`);
+    });
+    ui.chips.append(chip);
+  }
+}
+
+let toastTimer = 0;
+function toast(text, tone = 'info') {
+  ui.toast.textContent = text;
+  ui.toast.dataset.tone = tone;
+  ui.toast.classList.add('is-on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ui.toast.classList.remove('is-on'), 2200);
+}
+
+/* ----------------------------------------------------------------- events */
+
+model.onChange((ev) => {
+  preview.graphChanged();
+  if (ev.type === 'connect') {
+    if (model.kindOf(ev.to) === 'body') lastConnectedTrait = ev.from;
+    const warm = model.kindOf(ev.from) === 'element' || !!model.elementOf(ev.from);
+    audio.blip(warm);
+    pulse(ev.to);
+    // 连线启动音效: replay the slash with the new layers.
+    play();
+    const fromName = traitName(ev.from);
+    toast(`已接入：${fromName} → ${traitName(ev.to)}`, warm ? 'fire' : 'ok');
+  }
+  if (ev.type === 'disconnect' && lastConnectedTrait && !model.isConnected(lastConnectedTrait, BODY.id)) {
+    lastConnectedTrait = model.vfxTraits().at(-1)?.id ?? null;
+  }
+  render();
+});
+
+function pulse(id) {
+  const card = view.nodeEls.get(id);
+  if (!card) return;
+  card.classList.remove('pulse');
+  void card.offsetWidth;
+  card.classList.add('pulse');
+}
+
+ui.btnGenerate.addEventListener('click', () => generateTraits());
+ui.btnPlay.addEventListener('click', async () => {
+  await audio.unlock();
+  play();
+});
+ui.previewWrap.addEventListener('click', async () => {
+  await audio.unlock();
+  play();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !e.target.closest('button')) {
+    e.preventDefault();
+    play();
+  }
+});
+audio.onChange(() => renderLive());
+
+new ResizeObserver(() => view.drawWires()).observe(ui.graph);
+window.addEventListener('resize', () => view.drawWires());
+
+let lastLive = 0;
+preview.onFrame = (now) => {
+  view.drawWires();
+  if (now - lastLive > 200) {
+    lastLive = now;
+    renderLive();
+  }
+};
+
+render();
+preview.start();
+
+/* -------------------------------------------------------------- debug API */
+
+window.skillFx = {
+  version: 'v1',
+  bodySfxId: audio.bodySfxId,
+  get audioUnlocked() {
+    return audio.unlocked;
+  },
+  get audioState() {
+    return audio.state;
+  },
+  unlockAudio: () => audio.unlock(),
+  /** The locked body AudioBuffer — referentially stable for the app's lifetime. */
+  getBodyBuffer: () => audio.bodyBuffer,
+  getBodyChecksum: () => audio.bodyChecksum,
+  verifyBodyChecksum: () => audio.verifyBodyChecksum(),
+  getAudioDebug: () => ({
+    state: audio.state,
+    playCount: audio.playCount,
+    lastPlay: audio.lastPlay,
+    lastPlayUsedBodyBuffer: !!audio.lastPlay && audio.lastPlay.bodyBuffer === audio.bodyBuffer
+  }),
+  getGraph: () => model.toJSON(),
+  getVfxState: () => preview.state(),
+  connect: (from, to) => model.connect(from, to),
+  disconnect: (from, to) => model.disconnect(from, to),
+  clearConnections: () => model.clear(),
+  generateTraits,
+  play,
+  getLastFrameMs: () => preview.lastFrameMs,
+  getAvgFrameMs: () => preview.avgFrameMs,
+  getVfxReportedMs: () => preview.lastVfxMs,
+  /** Pin the preview at a fixed timeMs (for screenshots / pixel tests); null resumes. */
+  freeze: (timeMs) => (timeMs == null ? preview.unfreeze() : preview.freeze(timeMs)),
+  get vfxErrors() {
+    return [...preview.errors];
+  },
+  get frames() {
+    return preview.frames;
+  },
+  ready: true
+};
+
+};
+__req("app.js");
+})();
+</script>
+</body>
+</html>
